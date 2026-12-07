@@ -1,0 +1,50 @@
+# Publishes the site to GitHub Pages every time something is changed on the
+# main branch (including edits to content/site.json made on github.com).
+# If the tests or the build fail, nothing is published and the live site
+# stays as it was; GitHub emails you about the failed run.
+name: Publish site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Test
+        run: npm test
+      - name: Build
+        run: node build.mjs
+        env:
+          # The site's public address, e.g. https://name.github.io/psych-millennium-problems
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

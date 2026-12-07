@@ -1,0 +1,12 @@
+Name,Affiliation,Field,ORCID iD,Nomination title,Nomination description,Nomination solved when
+Sample Signer One,Example University,Cognitive psychology,0000-0000-0000-0001,,,
+Sample Signer Two,Example Institute of Technology,Neuroscience,0000-0000-0000-001X,,,
+Sample Signer Three,Université d'Exemple,Developmental psychology,0000-0000-0000-0028,The binding problem,"How does the brain bind colour, shape and motion, processed in separate areas, into one perceived object?
+
+A second paragraph, to check that line breaks survive.",Agreement in advance on a set of behavioural and neural predictions that a model must meet across labs.
+Sample Signer Four,Example College,Social psychology,0000-0000-0000-0036,,,
+Sample Signer Five,Example Research Centre,Clinical psychology,https://orcid.org/0000-0000-0000-0044,,,
+Sample Signer Six,Independent,Philosophy of mind,1234-5678-9012-3456,,,
+Sample Signer Seven,Example State University,Cognitive psychology,0000-0000-0000-0052,,,
+Sample Signer One (resubmitted),Example University,Cognitive psychology,0000-0000-0000-0001,,,
+Sample Signer Eight,Example Medical School,Psychiatry,0000-0000-0000-0060,,,

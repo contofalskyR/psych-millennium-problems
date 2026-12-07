@@ -1,0 +1,179 @@
+{
+  "_how_to_edit": "Change only the text between quotes. Keep every comma, colon and bracket. Inside text, write a double quote as \\\" or use curly quotes “ ”. A blank line inside text (\\n\\n) starts a new paragraph. If you make a typing mistake, the live site is not affected: GitHub refuses to publish and emails you, and the old version stays up.",
+
+  "settings": {
+    "ARTICLE_URL": "",
+    "FORM_URL": "",
+    "SIGNATURES_CSV_URL": "",
+    "REMOVAL_EMAIL": "",
+    "SITE_URL": "",
+    "DATA_SOURCE": "google-sheet-csv",
+    "_notes": "ARTICLE_URL: the Substack link; the 'Read the article' link stays hidden while this is empty. FORM_URL: the Google Form's share link. SIGNATURES_CSV_URL: the published CSV link of the Public tab. REMOVAL_EMAIL: shown on the Privacy page. SITE_URL: leave empty; it is filled in automatically on GitHub (set it only if you add a custom domain). DATA_SOURCE: leave as is until Phase 2."
+  },
+
+  "site": {
+    "title": "Suggesting Millennium-Problems for Psychology",
+    "shortTitle": "Millennium-Problems for Psychology",
+    "subtitle": "AI is solving number problems, but can it solve people problems?",
+    "author": "Robert Contofalsky",
+    "description": "A proposed list of eleven Millennium-style problems for psychology. Academics can sign with their ORCID iD and nominate problems of their own.",
+    "signButton": "Sign",
+    "signNote": "Opens a Google Form. Takes about two minutes. You will need your ORCID iD.",
+    "footer": "A proposal by Robert Contofalsky. This site uses no cookies, trackers or ads."
+  },
+
+  "home": {
+    "summaryHeading": "Why a list like this",
+    "summary": [
+      "The technology behind AI has helped solve some of the most mind-bending challenges in mathematics, and more problems will follow. That raises a question for our own field: when is it psychology’s turn to identify its own Millennium-style problems? Not for the prize money, but to name intractable problems we all agree need to be solved, that our field could solve, and that are increasingly difficult to solve.",
+      "Psychology has become increasingly specialized. We have advanced our respective areas without necessarily advancing psychology as a unified science of mind and behavior, and the knowledge produced in one area rarely informs the questions asked in another. This is not an existential crisis. It is the natural result of scientists following their interests into ever more complex questions. But it means no one can easily keep track of where the frontier is, or draw a map showing where each finding fits.",
+      "The list below is a proposal to start that conversation. It is not comprehensive, and it may even be wrong. Earlier initiatives asked what the world needs from psychology, or how the field should run itself. This one is narrower: what do we still not understand about the mind, and what would understanding look like?",
+      "AI may help. No person or lab could read every psychology paper ever published to work out how to tackle language acquisition, or how to reverse-engineer intelligence. A machine can. Paired with skilled researchers, it can work at a problem with unlimited time and energy."
+    ],
+
+    "requirementsHeading": "Three requirements for a Millennium-style problem",
+    "requirementsIntro": "Before listing the problems, here is what I think qualifies one.",
+    "requirements": [
+      {
+        "name": "Consensus",
+        "text": "Everyone must agree that the problem is a real problem in the field. It must exist as a question that psychologists care about, and the primary disagreement must be about explanation, not validity.",
+        "example": "Willpower. Ego depletion was heavily cited as evidence that willpower acts like a muscle that can be “depleted,” but it has since been disconfirmed, and other traits such as fatigue predict the variation in a person’s willpower."
+      },
+      {
+        "name": "Solution",
+        "text": "A solution would significantly advance its field of specialty, more than one area of psychology, or both.",
+        "example": "Chomsky’s generative grammar created a quantum leap that simultaneously advanced cognitive psychology, developmental psychology, linguistics and even computer science: both a specialty and more than one field. Bayesian inference as a model of human cognition is an example of a specialty advance: it grew out of cognitive science, started out local, then branched out."
+      },
+      {
+        "name": "Defining the solution",
+        "text": "Psychology has no proof-based verification methods. Because we cannot directly access a person’s brain (yet), we build models from behavioral responses. So the requirement is an agreed-upon finish line, set in advance: before anyone claims a solution, the field should be able to say what would count as one, and various labs should agree on it.",
+        "example": "Biology has a precedent. For nearly fifty years, researchers struggled to predict a protein’s 3-D structure from its amino-acid sequence. In 1994 the CASP competition began scoring predictions of experimentally determined but unpublished structures from 0 to 100, with scores around 90 considered comparable to experimental accuracy. For years the best models hovered around 60. In 2020, Google DeepMind’s AlphaFold 2 achieved a median score of 92.4. Because the field had agreed on the criteria and the threshold beforehand, no one had to debate whether it counted. Researchers could disagree on how to solve the problem while agreeing on how to recognize a solution."
+      }
+    ],
+    "requirementsCaveat": "These requirements are not fixed or exhaustive. They are a proposal to stimulate ideas, and a goal to aim for down the line. Thousands of psychology researchers, in academia and industry, would disagree with this list and come up with requirements of their own.",
+
+    "problemsHeading": "The problems",
+    "problemsIntro": "Listed in no particular order. None of these belongs to a single area, and some are much harder than others. By my own criteria, I have not proposed solutions or finish lines: those need consensus, not one person’s declaration.",
+
+    "nominateHeading": "Nominate a problem",
+    "nominateText": "Think something is missing? When you sign, you can propose a problem of your own, together with what you think would count as solving it. Approved nominations are published on the Nominations page."
+  },
+
+  "problems": [
+    {
+      "title": "Consciousness",
+      "text": "How can we reverse-engineer feeling and subjective experience? Why does brain activity give rise to feeling at all? Can we map the feeling a person experiences in a given moment to a particular neural substrate in their brain? This is known as the “hard problem” of consciousness.",
+      "note": "",
+      "source": ""
+    },
+    {
+      "title": "Symbol Grounding",
+      "text": "How do words and symbols get their meaning? Symbols exist outside the mind, but only mean something to us when we give them meaning. Think of trying to read a book in a language you do not know: the words look like arbitrary combinations of symbols until you learn what they mean, and that moment of understanding is what is meant by a symbol being “grounded.” The problem is how grounding arises. Words only connect to other words, so at some point a word has to connect to something that is not a word.",
+      "note": "",
+      "source": "Proposed by Stevan Harnad (1990)."
+    },
+    {
+      "title": "Conceptual Origins & Modification",
+      "text": "Where do our concepts come from? How does the mind and brain modify a concept it already has? What counts as non-conceptual? How can we create new concepts from a paucity of data?",
+      "note": "",
+      "source": "Identification and formulation of this issue is largely associated with Jerry Fodor and Susan Carey."
+    },
+    {
+      "title": "Language Acquisition",
+      "text": "How does one acquire a language, especially a first one? How does a child build a full grammar between birth and a couple of years old? How is it even possible for neurons to store language and its structure?",
+      "note": "",
+      "source": "Raised by Chomsky (1959) in his challenge to behaviorism."
+    },
+    {
+      "title": "Intelligence",
+      "text": "Why are some people smarter than others? What is intelligent behavior? How is intelligence distributed in the brain?",
+      "note": "",
+      "source": "One of the first problems identified in psychology. Deary, Penke & Johnson (2012) best explain the dilemma."
+    },
+    {
+      "title": "Memory Storage",
+      "text": "How do memories get stored in the brain? We know that the hippocampus is critical to the formation of new declarative memories, and that synaptic plasticity (presumably) underlies memory formation. However, we still lack a comprehensive understanding of how the informational content of a memory is encoded, organized, maintained, and subsequently retrieved by neural systems.",
+      "note": "",
+      "source": "First identified by Lashley (1950)."
+    },
+    {
+      "title": "Mental Disorders",
+      "text": "Why does the brain go awry for some, but not for others? Why are mental disorders so many and so heterogeneous? How can a disorder be partially heritable, and partially triggered by environments? How and why do the mind and brain conjure up these mental states? Most importantly, why are they so hard to treat?",
+      "note": "The heterogeneity goes beyond the number of disorders: it also extends to the subjective experience of them (cf. Barrett, 2009; Suvak & Barrett, 2011; Fried & Nesse, 2015).",
+      "source": "Kendler (2012) reviews contemporary issues in psychiatry."
+    },
+    {
+      "title": "Neuropsychological Disorders",
+      "text": "How does neurodegeneration translate into psychological degeneration? How can a traumatic brain injury cause losses in IQ and memory that then become psychological losses? No simple count of neurons lost can predict how a person will feel as a result.",
+      "note": "A future question: what happens when we push lifespans? Longevity researchers want to extend human life by many decades, but it is not known what happens to a person’s mind when their cells extend beyond their chronological age.",
+      "source": "No single source exists; Luria (1966) is a good broad citation for the issue."
+    },
+    {
+      "title": "Psychological Heritability",
+      "text": "What role does inheritance play in psychology? It is outdated to believe that psychological traits are not heritable: genes do contribute to behavior and intelligence. But twin studies say much of the variation is inherited, while a person’s genome predicts only a small fraction of it. Why? This gap is known as “missing heritability.”",
+      "note": "",
+      "source": "Plomin et al. explain the issue from behavioral genetics."
+    },
+    {
+      "title": "Person vs. Situation",
+      "text": "A counterintuitive example: we cannot accurately predict how any one person will react in a novel situation, even if we know their personality. Personality alone has weak predictive power, and situational factors alone have weak predictive power. Solving this would revolutionize society, let alone social and personality psychology.",
+      "note": "",
+      "source": "Foundational work: Lewin (1936), Mischel (1968)."
+    },
+    {
+      "title": "Morality",
+      "text": "Is it possible to create a comprehensive model of morality without stepping into relativism or philosophical conjecture? How much of morality is deliberate decision-making, and how much is a reflexive response to the situation at hand? Where does our sense of right and wrong come from? What role do empathy, care, justice, fairness and compassion play in our moral decisions? How much more moral are we towards relatives than towards strangers? And why do people who know and feel what is right so often fail to act?",
+      "note": "",
+      "source": "Raised by Haidt (2007); John C. Gibbs (2019) connects many themes in moral psychology."
+    }
+  ],
+
+  "signatories": {
+    "heading": "Signatories",
+    "intro": "Academics who agree these problems are worth naming. Each ORCID iD is shown as the signer entered it. The site checks that every iD is well-formed and has a valid check digit, but it cannot confirm that the iD belongs to the person who entered it, so each is labelled “self-reported ORCID iD.”",
+    "searchLabel": "Search by name, affiliation or field",
+    "fieldLabel": "Field",
+    "allFields": "All fields"
+  },
+
+  "nominations": {
+    "heading": "Nominations",
+    "intro": "Problems proposed by signatories, published after review. Each comes with its author’s view of what would count as solving it: a starting point for the agreed finish line the third requirement asks for, not a settled one.",
+    "empty": "No nominations have been published yet."
+  },
+
+  "privacy": {
+    "heading": "Privacy",
+    "updated": "2026-12-07",
+    "sections": [
+      {
+        "heading": "What you give when you sign",
+        "text": "The signing form, a Google Form, asks for your name, affiliation, field, career stage and ORCID iD, and for your consent to be listed publicly. It also asks, optionally, for an email address, a problem you would like to nominate, and a comment."
+      },
+      {
+        "heading": "What is shown publicly",
+        "text": "Only after I approve your signature: your name, affiliation, field and ORCID iD, as you entered them.\n\nIf you nominate a problem and I approve the nomination, its title, description and what would count as solving it are shown on the Nominations page with your name and affiliation."
+      },
+      {
+        "heading": "What stays private",
+        "text": "Your career stage, email address and comment are never published, and neither is the time you signed or any entry I have not approved. I use career stage only to understand, in aggregate, who is signing (for example, how many signers are students or faculty). I use your email address only to contact you about this initiative or to confirm a removal request."
+      },
+      {
+        "heading": "Where the data is kept",
+        "text": "Responses are stored in Google Forms and in a private Google Sheet in my Google account. The public list is a separate tab of that sheet that holds only approved signatures and the public details above. Google publishes that tab as a file, which this site reads."
+      },
+      {
+        "heading": "What happens when you visit",
+        "text": "This site is hosted on GitHub Pages. Like any web host, GitHub receives your IP address when you load a page. The site itself sets no cookies and uses no analytics, trackers or ads.\n\nTo show the signature list and count, your browser fetches the public list directly from Google (docs.google.com). Google therefore also receives your IP address and basic browser details. The site makes that request without cookies, so it is not linked to any Google account you are signed in to."
+      },
+      {
+        "heading": "About ORCID iDs",
+        "text": "The site checks that each ORCID iD is well-formed and has a valid check digit, then links it to orcid.org. It cannot confirm that an iD belongs to the person who entered it, which is why signatures are labelled “self-reported ORCID iD.” If someone has signed using your name or your iD, tell me and I will remove it."
+      },
+      {
+        "heading": "Removing or correcting your signature",
+        "text": "To have your signature removed, email {{REMOVAL_EMAIL}} with your name and ORCID iD, from the address you gave in the form if you gave one. I will remove it from the public list, delete your form response, and reply to confirm. Google can take a few minutes to refresh the public list. Copies made by others before removal, such as web archives, are outside my control.\n\nTo correct your details, sign again with the same ORCID iD. Only your most recent approved entry is shown, and you are counted once.\n\nYou can also ask to see what you submitted, using the same address."
+      }
+    ]
+  }
+}

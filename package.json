@@ -1,0 +1,14 @@
+{
+  "name": "psych-millennium-problems",
+  "private": true,
+  "type": "module",
+  "description": "Website for 'Suggesting Millennium-Problems for Psychology': the problem list, signatories and nominations.",
+  "scripts": {
+    "test": "node --test",
+    "build": "node build.mjs",
+    "preview": "node build.mjs --preview && node scripts/serve.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
