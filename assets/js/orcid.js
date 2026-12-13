@@ -6,7 +6,7 @@
 // https://support.orcid.org/hc/en-us/articles/360006897674
 //
 // Passing this check means the iD is well-formed. It does NOT prove the iD
-// belongs to the person who typed it; that is why Phase 1 signatures are
+// belongs to the person who typed it; that is why signatures are
 // labelled "self-reported ORCID iD".
 
 const URL_PREFIX = /^(?:https?:\/\/)?(?:www\.)?orcid\.org\//i;

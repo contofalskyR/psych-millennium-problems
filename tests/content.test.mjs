@@ -1,42 +1,87 @@
-// Checks on content/site.json, so a wording edit can't silently break the site
-// or drift from what the article says.
+// Checks content/site.json and the two pages before anything is published.
+// If one of these fails, GitHub does not publish and emails you; the message
+// says what to fix.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadContent, checkContent } from '../build.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
 
-const c = loadContent();
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('the content file passes the build checks', () => {
-  assert.deepEqual(checkContent(c).errors, []);
-});
-
-test('the eleven problems, in the article’s order', () => {
-  assert.deepEqual(c.problems.map((p) => p.title), [
-    'Consciousness', 'Symbol Grounding', 'Conceptual Origins & Modification',
-    'Language Acquisition', 'Intelligence', 'Memory Storage', 'Mental Disorders',
-    'Neuropsychological Disorders', 'Psychological Heritability',
-    'Person vs. Situation', 'Morality',
-  ]);
-});
-
-test('problems carry no finish lines or solutions', () => {
-  for (const p of c.problems) {
-    assert.deepEqual(Object.keys(p).sort(), ['note', 'source', 'text', 'title'], p.title);
+let content;
+test('content/site.json is valid JSON', () => {
+  const raw = read('content/site.json');
+  try {
+    content = JSON.parse(raw);
+  } catch (e) {
+    assert.fail(`content/site.json has a typing mistake: ${e.message}. Usually a missing comma or quote just before that spot.`);
   }
 });
 
-test('sentences being revised are left out', () => {
-  const all = JSON.stringify(c.problems);
-  assert.ok(!/H\.\s*M\./.test(all), 'Patient H.M. sentence');
-  assert.ok(!/Together, they predict well/i.test(all), '"Together, they predict well" sentence');
+const filled = (v) => typeof v === 'string' && v.trim() !== '';
+
+test('every required piece of text is filled in', () => {
+  const s = content.site;
+  for (const k of ['title', 'subtitle', 'author', 'description', 'signButton', 'signNote', 'closedMessage', 'articleLink']) {
+    assert.ok(filled(s[k]), `site.${k} is empty`);
+  }
+  assert.ok(content.proposal.summary.length > 0, 'proposal.summary is empty');
+  assert.ok(content.proposal.requirements.length > 0, 'proposal.requirements is empty');
+  content.proposal.requirements.forEach((r, i) => assert.ok(filled(r.name) && filled(r.text), `requirement ${i + 1}`));
+  assert.ok(content.privacy.paragraphs.some((p) => p.includes('{{REMOVAL_EMAIL}}')), 'the privacy note must mention {{REMOVAL_EMAIL}}');
 });
 
-test('three requirements', () => {
-  assert.deepEqual(c.home.requirements.map((r) => r.name), ['Consensus', 'Solution', 'Defining the solution']);
+test('problems: titles filled, unique and without commas', () => {
+  const seen = new Set();
+  for (const [i, p] of content.problems.entries()) {
+    assert.ok(filled(p.title), `problem ${i + 1} has no title`);
+    assert.ok(filled(p.blurb), `"${p.title}" has no blurb`);
+    // Google Forms joins ticked options with commas, so a comma in a title
+    // would split it in two when counting.
+    assert.ok(!p.title.includes(','), `"${p.title}": problem titles cannot contain commas`);
+    const key = p.title.toLowerCase();
+    assert.ok(!seen.has(key), `"${p.title}" appears twice`);
+    seen.add(key);
+  }
 });
 
-test('all settings are present', () => {
-  for (const k of ['ARTICLE_URL', 'FORM_URL', 'SIGNATURES_CSV_URL', 'REMOVAL_EMAIL', 'SITE_URL', 'DATA_SOURCE']) {
-    assert.ok(k in c.settings, k);
+test('settings look like the right kind of link', () => {
+  const s = content.settings;
+  const check = (key, pattern, hint) => {
+    if (filled(s[key])) assert.match(s[key].trim(), pattern, `${key}: ${hint}`);
+  };
+  check('ARTICLE_URL', /^https:\/\/\S+$/, 'must start with https://');
+  check('FORM_URL', /^https:\/\/(docs\.google\.com\/forms\/|forms\.gle\/)\S+$/, 'use the Google Form share link (https://forms.gle/… or https://docs.google.com/forms/…)');
+  for (const key of ['SIGNATURES_CSV_URL', 'SUGGESTIONS_CSV_URL']) {
+    check(key, /^https:\/\/docs\.google\.com\/spreadsheets\/d\/e\/\S+output=csv/,
+      'use the "Publish to web" link with "Comma-separated values (.csv)" chosen; it contains /d/e/ and output=csv');
+  }
+  if (filled(s.SIGNATURES_CSV_URL) && filled(s.SUGGESTIONS_CSV_URL)) {
+    assert.notEqual(s.SIGNATURES_CSV_URL.trim(), s.SUGGESTIONS_CSV_URL.trim(), 'the two CSV links are the same; each public tab has its own link');
+  }
+  check('REMOVAL_EMAIL', /^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'not an email address');
+});
+
+test('page titles and preview tags match content/site.json', () => {
+  const { title, subtitle, author } = content.site;
+  const home = read('index.html');
+  const response = read('response.html');
+  const hint = '. If you changed the title or subtitle in content/site.json, change it in index.html and response.html too (see README, "Changing the title").';
+  assert.ok(home.includes(`<title>${title}</title>`), `index.html <title> differs from site.title${hint}`);
+  assert.ok(home.includes(`<h1>${title}</h1>`), `index.html heading differs from site.title${hint}`);
+  assert.ok(home.includes(`<p class="subtitle">${subtitle}</p>`), `index.html subtitle differs from site.subtitle${hint}`);
+  assert.ok(home.includes(`<meta property="og:title" content="${title}">`), `index.html og:title differs${hint}`);
+  assert.ok(home.includes(`By ${author}`), `index.html byline differs from site.author${hint}`);
+  assert.ok(response.includes(`<title>The response · ${title}</title>`), `response.html <title> differs${hint}`);
+});
+
+test('no outside scripts, styles, fonts or trackers', () => {
+  const files = ['index.html', 'response.html', 'assets/css/site.css',
+    ...readdirSync(new URL('../assets/js/', import.meta.url)).map((f) => `assets/js/${f}`)];
+  for (const f of files) {
+    const text = read(f);
+    assert.doesNotMatch(text, /<script[^>]+src=["']?https?:/i, `${f} loads a script from another site`);
+    assert.doesNotMatch(text, /<link[^>]+href=["']?https?:[^>]*stylesheet|rel=["']?stylesheet[^>]+href=["']?https?:/i, `${f} loads a stylesheet from another site`);
+    assert.doesNotMatch(text, /@import|url\(\s*["']?https?:/i, `${f} loads a resource from another site`);
+    assert.doesNotMatch(text, /google-analytics|googletagmanager|gtag\(|plausible|matomo|facebook\.net|hotjar|doubleclick/i, `${f} mentions a tracker`);
   }
 });

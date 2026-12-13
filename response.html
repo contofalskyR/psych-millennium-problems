@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://docs.google.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>The response · Suggesting Millennium-Problems for Psychology</title>
+  <meta name="description" content="Who has signed the proposal for Millennium-style problems in psychology, which problems they back, and where they overlap.">
+  <meta name="author" content="Robert Contofalsky">
+  <link rel="canonical" href="https://contofalskyr.github.io/psych-millennium-problems/response.html">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Suggesting Millennium-Problems for Psychology">
+  <meta property="og:title" content="The response · Suggesting Millennium-Problems for Psychology">
+  <meta property="og:description" content="Who has signed, which of the eleven problems they back, and the problems they suggest.">
+  <meta property="og:url" content="https://contofalskyr.github.io/psych-millennium-problems/response.html">
+  <meta property="og:image" content="https://contofalskyr.github.io/psych-millennium-problems/assets/img/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Suggesting Millennium-Problems for Psychology: Diagnostic criteria for the field">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script type="module" src="assets/js/response.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="site-name" href="./">Millennium-Problems for Psychology</a>
+      <nav aria-label="Pages">
+        <ul>
+          <li><a href="./">The proposal</a></li>
+          <li><a href="response.html" aria-current="page">The response</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <div class="page-intro">
+      <h1>The response</h1>
+      <p class="lede" id="lede">Who has signed, which problems they back, and what they suggest.</p>
+      <p class="count" id="count" role="status"></p>
+      <p class="actions">
+        <a class="button" data-sign hidden>Sign or suggest a problem</a>
+      </p>
+      <noscript><p class="status error">This page needs JavaScript to load the signatures.</p></noscript>
+    </div>
+
+    <div id="response-body" aria-busy="true">
+      <section aria-labelledby="map-h">
+        <h2 id="map-h">Where signatories overlap</h2>
+        <p id="map-intro"></p>
+        <ul class="legend">
+          <li><span class="swatch swatch-proposed" aria-hidden="true"></span> <span id="legend-proposed"></span></li>
+          <li><span class="swatch swatch-suggested" aria-hidden="true"></span> <span id="legend-suggested"></span></li>
+        </ul>
+        <div id="map" class="word-map" role="group" aria-labelledby="map-h"></div>
+        <div id="map-detail" class="map-detail" aria-live="polite"></div>
+
+        <h3 id="ranked-h" class="ranked-heading">Ranked list</h3>
+        <p id="ranked-intro" class="muted"></p>
+        <ol id="ranked" class="ranked" aria-labelledby="ranked-h"></ol>
+      </section>
+
+      <section id="signatories" aria-labelledby="list-h">
+        <h2 id="list-h">Signatories</h2>
+        <p id="list-intro"></p>
+        <div id="list-tools" class="filters" hidden>
+          <div class="filter">
+            <label id="q-label" for="q">Search by name, affiliation or field</label>
+            <input id="q" type="search" autocomplete="off">
+          </div>
+          <div class="filter">
+            <label id="field-label" for="field">Field</label>
+            <select id="field"></select>
+          </div>
+        </div>
+        <p id="list-status" class="status" role="status"></p>
+        <ul id="signatory-list" class="signatory-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap" id="privacy"></div>
+  </footer>
+</body>
+</html>

@@ -1,6 +1,6 @@
-"""Makes src/assets/img/og-image.png: the picture shown when the site is shared
+"""Makes assets/img/og-image.png: the picture shown when the site is shared
 (1200 x 630, the size social sites expect). Title and subtitle come from
-content/site.json. Run it again only if you change the title:
+content/site.json. Run it again only if you change the title or subtitle:
 
     python3 scripts/make_og_image.py
 
@@ -39,9 +39,9 @@ for line in textwrap.wrap(site["subtitle"], width=48):
     y += 50
 
 d.line([90, H - 120, W - 90, H - 120], fill="#d8d3c8", width=2)
-d.text((90, H - 95), f"By {site['author']}  ·  Sign with your ORCID iD  ·  Nominate a problem",
+d.text((90, H - 95), f"By {site['author']}  ·  Sign with your ORCID iD  ·  Suggest a problem",
        font=regular, fill=TEXT)
 
-out = ROOT / "src" / "assets" / "img" / "og-image.png"
+out = ROOT / "assets" / "img" / "og-image.png"
 img.save(out, optimize=True)
 print(f"Wrote {out}")

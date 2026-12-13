@@ -2,7 +2,7 @@
 // Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateOrcid, orcidChecksum, orcidUrl } from '../src/assets/js/orcid.js';
+import { validateOrcid, orcidChecksum, orcidUrl } from '../assets/js/orcid.js';
 
 // Real, publicly documented iDs. 0000-0002-1825-0097 is ORCID's own example
 // (Josiah Carberry); the X one shows that "X" stands for a check value of 10.
