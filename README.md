@@ -111,6 +111,7 @@ That publishes the changes.
 
 ## Day to day
 
+- **New signatures:** Google Forms emails you each time someone submits (turned on in the form under **Responses → ⋮ → Get email notifications for new responses**; the setup script can't switch this on). The form tells signers their name will appear "after a short review, usually within a day", so try to approve within a day.
 - **Approving:** open the private spreadsheet.
   - Tick **Signature approved** to show a signature.
   - Also tick **Suggestion approved** to put that row's suggestion on the bubble board.
@@ -119,7 +120,7 @@ That publishes the changes.
 - **Merging near-duplicate suggestions:** edit **Map label** so they share one label. For example, give "Episodic future thinking" and "Mental time travel" both the label `Mental Time Travel`.
   - Capitals, spacing and punctuation don't matter.
   - To count a suggestion toward one of your eleven, type that problem's name exactly, for example `Consciousness`.
-  - When several suggestions share a label, the map shows the description from the earliest approved one.
+  - When several suggestions share a label, tapping its circle lists every approved one, each with its suggester's name and texts.
 - **Removal requests:**
   1. Untick **Signature approved**. The signature leaves the site within seconds.
   2. Delete the row in the private spreadsheet.
