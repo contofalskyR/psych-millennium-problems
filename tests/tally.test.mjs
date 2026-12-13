@@ -8,7 +8,8 @@ import { orcidChecksum } from '../assets/js/orcid.js';
 import {
   isOpen, labelKey, parseBacked, parseSignatures, parseSuggestions, buildMap,
   topEntries, toggleVote, hasVoted, BOARD_LIMIT, backersOf, fieldBreakdown, formatBreakdown, suggestionsFor,
-  familyNameKey, sortSignatories, filterSignatories, fieldsOf,
+  familyNameKey, sortSignatories, filterSignatories, fieldsOf, signedStrip, STRIP_MIN, STRIP_NAMES,
+  parseSigns, activityOf, problemHash, keyFromHash,
 } from '../assets/js/tally.js';
 
 // A fixed copy of the eleven problems, so these tests keep passing if you
@@ -344,4 +345,109 @@ test('search and field filter', () => {
   assert.equal(filterSignatories(list, 'ada', 'Social').length, 0);
   assert.equal(filterSignatories(list, '', '').length, 2);
   assert.deepEqual(fieldsOf([...list, { field: '' }, { field: 'Cognitive' }]), ['Cognitive', 'Social']);
+});
+
+// ------------------------------------------------- front-page strip ---
+
+const signers = (n) => [SIG_HEAD, ...Array.from({ length: n }, (_, i) => [`Person ${i + 1}`, `Uni ${i + 1}`, 'Cognitive', id(1000 + i), ''])];
+
+test('front-page strip: hidden below 5 approved signatures, shown from 5', () => {
+  assert.equal(STRIP_MIN, 5);
+  for (const n of [0, 1, 4]) assert.equal(signedStrip(parseSignatures(signers(n), PROBLEMS).signatories), null, `${n} signatures`);
+  const five = signedStrip(parseSignatures(signers(5), PROBLEMS).signatories);
+  assert.equal(five.count, 5);
+  assert.deepEqual(five.recent.map((s) => s.name), ['Person 5', 'Person 4', 'Person 3', 'Person 2', 'Person 1']);
+  assert.equal(signedStrip(undefined), null);
+});
+
+test('front-page strip: the twelve most recent, newest first, and the full count', () => {
+  assert.equal(STRIP_NAMES, 12);
+  const strip = signedStrip(parseSignatures(signers(150), PROBLEMS).signatories);
+  assert.equal(strip.count, 150);
+  assert.equal(strip.recent.length, 12);
+  assert.equal(strip.recent[0].name, 'Person 150');
+  assert.equal(strip.recent[11].name, 'Person 139');
+  assert.equal(strip.recent[0].affiliation, 'Uni 150');
+});
+
+test('front-page strip counts like the response page: one per iD, invalid iDs left out', () => {
+  const rows = [...signers(5),
+    ['Person 2 (corrected)', 'New Uni', 'Social', id(1001), ''], // same iD as Person 2: replaces it
+    ['No iD', 'X', 'Social', '1234', ''], // invalid: left out
+  ];
+  const { signatories } = parseSignatures(rows, PROBLEMS);
+  const strip = signedStrip(signatories);
+  assert.equal(strip.count, signatories.length);
+  assert.equal(strip.count, 5);
+  assert.equal(strip.recent[0].name, 'Person 2 (corrected)', 'a resubmission counts as their latest entry');
+  assert.ok(!strip.recent.some((s) => s.name === 'Person 2' || s.name === 'No iD'));
+});
+
+// ---------------------------------------------- suggesting without signing ---
+
+const SIGNS_HEAD = [...SIG_HEAD, 'Signs'];
+const SIGNS_NO = 'No';
+const threeKinds = () => {
+  const { signatories, nonSigners } = parseSignatures([SIGNS_HEAD,
+    ['Signed Only', 'U1', 'Social', A, 'Consciousness, Morality', 'Yes'],
+    ['Signed Suggested', 'U2', 'Clinical', B, 'Consciousness', 'Yes'],
+    ['Suggested Only', 'U3', 'Cognitive', C, 'Morality, Consciousness', SIGNS_NO], // backed answer ignored
+  ], PROBLEMS);
+  const suggestions = parseSuggestions([SUG_HEAD,
+    [B, 'Memory Limits', 'b', 'b'],
+    [C, 'Dream Function', 'c', 'c'],
+    [C, 'consciousness', 'c2', 'c2'], // merges into the article's Consciousness
+  ]);
+  return { signatories, nonSigners, suggestions };
+};
+
+test('signing answer in the public tab: No, or blank/Yes', () => {
+  assert.equal(parseSigns('No'), false);
+  assert.equal(parseSigns('No, I only want to suggest a problem'), false);
+  assert.equal(parseSigns('Yes'), true);
+  assert.equal(parseSigns(''), true);
+  assert.equal(parseSigns(undefined), true);
+});
+
+test('people who only suggest are listed apart and never counted as signatories', () => {
+  const { signatories, nonSigners } = threeKinds();
+  assert.deepEqual(signatories.map((s) => s.name), ['Signed Only', 'Signed Suggested']);
+  assert.deepEqual(nonSigners.map((s) => s.name), ['Suggested Only']);
+  assert.deepEqual(nonSigners[0].backed, [], 'their "problems backed" answer is ignored');
+  assert.equal(signedStrip([...signatories, ...signatories, ...signatories]).count, 6, 'the strip counts signatories only');
+});
+
+test('a non-signer\'s suggestion still appears on the board, but their backing does not count', () => {
+  const { signatories, nonSigners, suggestions } = threeKinds();
+  const map = buildMap(PROBLEMS, signatories, suggestions, [], nonSigners);
+  assert.equal(countOf(map, 'Dream Function'), 1);
+  assert.equal(countOf(map, 'Memory Limits'), 1);
+  assert.equal(countOf(map, 'Morality'), 1, 'only Signed Only: the non-signer\'s Morality tick is ignored');
+  assert.equal(countOf(map, 'Consciousness'), 3, 'two signers backed it, the non-signer suggested it');
+  // Without the non-signer list, their suggestions are left out (as before).
+  assert.equal(countOf(buildMap(PROBLEMS, signatories, suggestions), 'Dream Function'), undefined);
+});
+
+test('what each person did: Signed, Backs, Suggested', () => {
+  const { signatories, nonSigners, suggestions } = threeKinds();
+  const map = buildMap(PROBLEMS, signatories, suggestions, [], nonSigners);
+  const labels = (xs) => xs.map((x) => x.label);
+  const [only, both] = signatories;
+  const a = activityOf(only, suggestions, map);
+  assert.equal(a.signed, true);
+  assert.deepEqual(labels(a.backs), ['Consciousness', 'Morality']);
+  assert.deepEqual(a.suggested, []);
+  const b = activityOf(both, suggestions, map);
+  assert.deepEqual([b.signed, labels(b.backs), labels(b.suggested)], [true, ['Consciousness'], ['Memory Limits']]);
+  const c = activityOf(nonSigners[0], suggestions, map);
+  assert.deepEqual([c.signed, labels(c.backs), labels(c.suggested)], [false, [], ['Dream Function', 'Consciousness']]);
+});
+
+test('problem links: each problem has an address that opens its details', () => {
+  for (const p of PROBLEMS) {
+    const key = labelKey(p.title);
+    assert.equal(keyFromHash(problemHash(key)), key, p.title);
+  }
+  assert.equal(keyFromHash('#signatories'), null);
+  assert.equal(keyFromHash('#problem=<script>'), null);
 });

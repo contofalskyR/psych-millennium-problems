@@ -55,6 +55,13 @@
       <p class="actions">
         <a class="button" data-sign hidden>Sign or suggest a problem</a>
       </p>
+      <nav class="jump" id="jump" aria-labelledby="jump-label" hidden>
+        <span id="jump-label">On this page</span>
+        <ul role="list">
+          <li><a href="#map-h" id="jump-map">Where signatories overlap</a></li>
+          <li><a href="#signatories" id="jump-list">Signatories</a></li>
+        </ul>
+      </nav>
       <noscript><p class="status error">This page needs JavaScript to load the signatures.</p></noscript>
     </div>
 
@@ -78,7 +85,7 @@
           <div id="board-tip" class="board-tip" aria-hidden="true" hidden></div>
         </div>
         <p id="detail-status" class="visually-hidden" aria-live="polite"></p>
-        <div id="map-detail" class="map-detail"></div>
+        <div id="map-detail" class="map-detail" tabindex="-1"></div>
 
         <h3 id="ranked-h" class="ranked-heading">Ranked list</h3>
         <p id="ranked-intro" class="muted"></p>
@@ -100,6 +107,13 @@
         </div>
         <p id="list-status" class="status" role="status"></p>
         <ul id="signatory-list" class="signatory-list"></ul>
+      </section>
+
+      <section id="nonsigners" aria-labelledby="nonsigners-h" hidden>
+        <h2 id="nonsigners-h">Suggested a problem without signing</h2>
+        <p id="nonsigners-intro"></p>
+        <p id="nonsigner-status" class="status" role="status"></p>
+        <ul id="nonsigner-list" class="signatory-list"></ul>
       </section>
     </div>
   </main>

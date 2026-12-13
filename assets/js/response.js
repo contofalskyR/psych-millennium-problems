@@ -1,37 +1,35 @@
 // Page 2: the response. Reads the two published CSV tabs, then draws the
 // count, the bubble board, the ranked list and the signatory list.
 
-import { loadContent, setUpChrome, el, showFatal } from './common.js';
-import { parseCsv } from './csv.js';
+import { loadContent, setUpChrome, el, showFatal, fetchCsv } from './common.js';
 import {
   isOpen, parseSignatures, parseSuggestions, buildMap, topEntries, toggleVote, hasVoted, BOARD_LIMIT,
   backersOf, fieldBreakdown, formatBreakdown, suggestionsFor,
-  sortSignatories, filterSignatories, fieldsOf,
+  sortSignatories, filterSignatories, fieldsOf, activityOf, problemHash, keyFromHash,
 } from './tally.js';
 import { sizeBoard, layoutBubbles, fitLabel } from './bubbles.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('en');
 
-async function fetchCsv(url) {
-  const res = await fetch(url.trim(), { credentials: 'omit', cache: 'no-cache', referrerPolicy: 'no-referrer' });
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  return parseCsv(await res.text());
-}
-
 async function loadData(content) {
   const { settings, problems } = content;
-  if (!isOpen(settings)) return { open: false, signatories: [], suggestions: [] };
+  if (!isOpen(settings)) return { open: false, signatories: [], nonSigners: [], suggestions: [] };
   const [sigRows, sugRows] = await Promise.all([
     fetchCsv(settings.SIGNATURES_CSV_URL), fetchCsv(settings.SUGGESTIONS_CSV_URL),
   ]);
-  const { signatories, rejected } = parseSignatures(sigRows, problems);
+  const { signatories, nonSigners, rejected } = parseSignatures(sigRows, problems);
   if (rejected) console.info(`${rejected} row(s) skipped for a missing or invalid ORCID iD.`);
-  return { open: true, signatories, suggestions: parseSuggestions(sugRows) };
+  return { open: true, signatories, nonSigners, suggestions: parseSuggestions(sugRows) };
 }
 
 function countText(n, r) {
   return `${fmt(n)} ${n === 1 ? r.countSingular : r.countPlural}`;
+}
+
+/** Circle counts include people who suggested without signing: "3 people". */
+function peopleText(n, r) {
+  return `${fmt(n)} ${n === 1 ? r.peopleSingular : r.peoplePlural}`;
 }
 
 // ----------------------------------------------------------- the board ---
@@ -53,14 +51,17 @@ const measureText = (text, size) => {
  * null, so "Back this" never appears and sizes come from the form data.
  */
 const state = {
-  r: null, problems: [], signatories: [], suggestions: [],
+  r: null, problems: [], signatories: [], nonSigners: [], suggestions: [],
   votes: [], session: null, showAll: false, selected: null, expanded: null, entries: [],
 };
+
+/** Everyone on the public list: signatories and people who only suggested. */
+const everyone = () => [...state.signatories, ...state.nonSigners];
 
 const kindText = (e) => (e.kind === 'proposed' ? state.r.legendProposed : state.r.legendSuggested);
 
 function recount() {
-  state.entries = buildMap(state.problems, state.signatories, state.suggestions, state.votes);
+  state.entries = buildMap(state.problems, state.signatories, state.suggestions, state.votes, state.nonSigners);
   renderBoard();
   renderRanked();
   const sel = state.entries.find((e) => e.key === state.selected);
@@ -73,7 +74,7 @@ const orcidLink = (name, orcid) => el('a', { href: `https://orcid.org/${orcid}`,
 /** "Who backed or suggested it": field breakdown, then names (first ten, then all). */
 function backersSection(e) {
   const r = state.r;
-  const people = backersOf(e, state.signatories);
+  const people = backersOf(e, everyone());
   const section = el('section', { class: 'detail-section', 'aria-label': r.backersHeading });
   section.append(el('h4', { text: r.backersHeading }));
   if (people.length === 0) {
@@ -104,7 +105,7 @@ function backersSection(e) {
 /** Every approved suggestion filed under this label, with its suggester. */
 function suggestionsSection(e) {
   const r = state.r;
-  const items = suggestionsFor(e.key, state.suggestions, state.signatories);
+  const items = suggestionsFor(e.key, state.suggestions, everyone());
   if (items.length === 0) return null;
   const heading = e.kind === 'proposed' ? r.alsoSuggestedHeading : r.suggestionsHeading;
   return el('section', { class: 'detail-section', 'aria-label': heading },
@@ -120,7 +121,7 @@ function showDetail(e) {
   const r = state.r;
   const parts = [
     el('h3', { text: e.label }),
-    el('p', { class: 'detail-count' }, `Backed or suggested by ${countText(e.count, r)}. `,
+    el('p', { class: 'detail-count' }, `Backed or suggested by ${peopleText(e.count, r)}. `,
       el('span', { class: `kind kind-${e.kind}` }, kindText(e))),
     // The article's own description; a suggestion's texts are listed below.
     e.kind === 'proposed' && e.description ? el('p', {}, e.description) : null,
@@ -140,7 +141,7 @@ function showDetail(e) {
   }
   parts.push(suggestionsSection(e), backersSection(e));
   $('map-detail').replaceChildren(...parts.filter(Boolean));
-  $('detail-status').textContent = `${e.label}: ${countText(e.count, r)}.`;
+  $('detail-status').textContent = `${e.label}: ${peopleText(e.count, r)}.`;
 }
 
 function select(key) {
@@ -154,6 +155,23 @@ function select(key) {
   if (rect.top > window.innerHeight - 80 || rect.bottom < 0) {
     panel.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   }
+}
+
+/**
+ * Opens a problem's details from anywhere on the page (the list's problem
+ * links use "#problem=key" addresses, so Back returns to the list). Shows
+ * every circle first if this one is not in the top 20.
+ */
+function openProblem(key) {
+  if (!state.entries.some((e) => e.key === key)) return;
+  if (!state.showAll && !topEntries(state.entries).some((e) => e.key === key)) {
+    state.showAll = true;
+    renderBoard();
+  }
+  select(key);
+  const panel = $('map-detail');
+  panel.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  panel.focus({ preventScroll: true });
 }
 
 function showTip(b) {
@@ -214,7 +232,7 @@ function renderBoard() {
     const fit = fitLabel(e.label, rad * 2, measureText);
     b.className = `bubble bubble-${e.kind}`;
     b.replaceChildren(...fit.lines.map((line) => el('span', { class: 'bubble-line' }, line)));
-    b.setAttribute('aria-label', `${e.label}: ${countText(e.count, r)}, ${kindText(e).toLowerCase()}`);
+    b.setAttribute('aria-label', `${e.label}: ${peopleText(e.count, r)}, ${kindText(e).toLowerCase()}`);
     b.setAttribute('aria-pressed', String(state.selected === e.key));
     b.dataset.full = fit.full ? '' : e.label;
     b.dataset.y = String(end[i].y - rad);
@@ -255,7 +273,7 @@ function renderRanked() {
   $('ranked').replaceChildren(...state.entries.map((e) => el('li', { class: 'ranked-item' },
     el('p', { class: 'ranked-head' },
       el('span', { class: 'ranked-name' }, e.label), ' ',
-      el('span', { class: 'ranked-count' }, `— ${countText(e.count, r)}`), ' ',
+      el('span', { class: 'ranked-count' }, `— ${peopleText(e.count, r)}`), ' ',
       el('span', { class: `kind kind-${e.kind}` }, kindText(e))),
     e.description ? el('p', {}, e.description) : null,
     e.finishLine ? el('p', { class: 'finish-line' }, el('span', { class: 'label' }, r.finishLineLabel), ' ', e.finishLine) : null,
@@ -265,10 +283,10 @@ function renderRanked() {
 function setUpBoard(content, data) {
   Object.assign(state, {
     r: content.response, problems: content.problems,
-    signatories: data.signatories, suggestions: data.suggestions,
+    signatories: data.signatories, nonSigners: data.nonSigners || [], suggestions: data.suggestions,
   });
   boardFont = getComputedStyle($('board')).fontFamily || 'serif';
-  state.entries = buildMap(state.problems, state.signatories, state.suggestions, state.votes);
+  state.entries = buildMap(state.problems, state.signatories, state.suggestions, state.votes, state.nonSigners);
   $('map-detail').replaceChildren(el('p', { class: 'muted' }, state.r.detailPrompt));
   $('show-all').addEventListener('click', () => {
     state.showAll = !state.showAll;
@@ -286,33 +304,56 @@ function setUpBoard(content, data) {
 
 // ------------------------------------------------------- signatory list ---
 
-function renderList(signatories, r) {
-  const all = sortSignatories(signatories);
+/** "Backs: A, B" with each problem linking to its details on the board. */
+function problemLinks(label, items) {
+  if (!items.length) return null;
+  const out = [el('span', { class: 'did-label' }, `${label} `)];
+  items.forEach((it, i) => {
+    if (i) out.push(', ');
+    out.push(el('a', { href: problemHash(it.key), class: 'problem-link' }, it.label));
+  });
+  return el('li', {}, ...out);
+}
+
+function personItem(p, r) {
+  const did = activityOf(p, state.suggestions, state.entries);
+  return el('li', { class: 'signatory' },
+    el('p', { class: 'sig-name' }, p.name),
+    (p.affiliation || p.field) ? el('p', { class: 'sig-meta' }, [p.affiliation, p.field].filter(Boolean).join(' · ')) : null,
+    el('ul', { class: 'sig-did', role: 'list' },
+      did.signed ? el('li', {}, el('span', { class: 'did-label' }, r.didSigned)) : null,
+      problemLinks(r.didBacks, did.backs),
+      problemLinks(r.didSuggested, did.suggested)),
+    el('p', { class: 'sig-orcid' }, `${r.orcidLabel}: `,
+      el('a', { href: `https://orcid.org/${p.orcid}`, rel: 'noopener' }, p.orcid)),
+  );
+}
+
+function renderList(data, r) {
+  const signers = sortSignatories(data.signatories);
+  const others = sortSignatories(data.nonSigners || []);
   const q = $('q');
   const field = $('field');
-  const list = $('signatory-list');
   const status = $('list-status');
 
   field.replaceChildren(el('option', { value: '' }, r.allFields),
-    ...fieldsOf(all).map((f) => el('option', { value: f }, f)));
-
-  const item = (s) => el('li', { class: 'signatory' },
-    el('p', { class: 'sig-name' }, s.name),
-    (s.affiliation || s.field) ? el('p', { class: 'sig-meta' }, [s.affiliation, s.field].filter(Boolean).join(' · ')) : null,
-    el('p', { class: 'sig-orcid' }, `${r.orcidLabel}: `,
-      el('a', { href: `https://orcid.org/${s.orcid}`, rel: 'noopener' }, s.orcid)),
-  );
+    ...fieldsOf([...signers, ...others]).map((f) => el('option', { value: f }, f)));
 
   const update = () => {
-    const shown = filterSignatories(all, q.value, field.value);
-    list.replaceChildren(...shown.map(item));
-    status.textContent = shown.length === 0
-      ? r.noMatches
-      : shown.length === all.length ? `Showing all ${countText(all.length, r)}.` : `Showing ${fmt(shown.length)} of ${countText(all.length, r)}.`;
+    const shown = filterSignatories(signers, q.value, field.value);
+    $('signatory-list').replaceChildren(...shown.map((p) => personItem(p, r)));
+    status.textContent = signers.length === 0 ? r.noSignatures
+      : shown.length === 0 ? r.noMatches
+        : shown.length === signers.length ? `Showing all ${countText(signers.length, r)}.` : `Showing ${fmt(shown.length)} of ${countText(signers.length, r)}.`;
+    const shownOthers = filterSignatories(others, q.value, field.value);
+    $('nonsigner-list').replaceChildren(...shownOthers.map((p) => personItem(p, r)));
+    $('nonsigner-status').textContent = shownOthers.length === others.length ? ''
+      : shownOthers.length === 0 ? r.noMatchesNonSigners : `Showing ${fmt(shownOthers.length)} of ${fmt(others.length)}.`;
   };
   q.addEventListener('input', update);
   field.addEventListener('change', update);
   $('list-tools').hidden = false;
+  $('nonsigners').hidden = others.length === 0;
   update();
 }
 
@@ -331,7 +372,9 @@ async function main() {
   setUpChrome(content);
   for (const [id, key] of [['lede', 'intro'], ['map-h', 'mapHeading'], ['map-intro', 'mapIntro'], ['legend-proposed', 'legendProposed'],
     ['legend-suggested', 'legendSuggested'], ['ranked-h', 'rankedHeading'], ['ranked-intro', 'rankedIntro'],
-    ['list-h', 'listHeading'], ['list-intro', 'listIntro'], ['q-label', 'searchLabel'], ['field-label', 'fieldLabel']]) {
+    ['list-h', 'listHeading'], ['list-intro', 'listIntro'], ['q-label', 'searchLabel'], ['field-label', 'fieldLabel'],
+    ['nonsigners-h', 'nonSignersHeading'], ['nonsigners-intro', 'nonSignersIntro'], ['jump-label', 'jumpLabel'],
+    ['jump-map', 'mapHeading'], ['jump-list', 'listHeading']]) {
     $(id).textContent = r[key];
   }
   const count = $('count');
@@ -342,7 +385,7 @@ async function main() {
     data = await loadData(content);
   } catch (err) {
     console.error(err);
-    data = { open: true, failed: true, signatories: [], suggestions: [] };
+    data = { open: true, failed: true, signatories: [], nonSigners: [], suggestions: [] };
   }
 
   setUpBoard(content, data);
@@ -355,14 +398,38 @@ async function main() {
     count.textContent = r.loadError;
     count.classList.add('error');
     $('signatories').hidden = true;
-  } else if (data.signatories.length === 0) {
+  } else if (data.signatories.length === 0 && data.nonSigners.length === 0) {
     count.textContent = r.noSignatures;
     $('signatories').hidden = true;
   } else {
-    count.replaceChildren(el('strong', { class: 'count-number' }, fmt(data.signatories.length)), ' ',
-      data.signatories.length === 1 ? r.countSingular : r.countPlural);
-    renderList(data.signatories, r);
+    if (data.signatories.length === 0) count.textContent = r.noSignatures;
+    else {
+      count.replaceChildren(el('strong', { class: 'count-number' }, fmt(data.signatories.length)), ' ',
+        data.signatories.length === 1 ? r.countSingular : r.countPlural);
+    }
+    renderList(data, r);
   }
+  $('jump').hidden = !!$('signatories').hidden;
+
+  // Addresses: "#problem=key" opens that circle's details; "#signatories"
+  // and the other section links scroll again now that the board above them
+  // has its full height.
+  const follow = () => {
+    const key = keyFromHash(location.hash);
+    if (key) { openProblem(key); return; }
+    const target = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target && !target.hidden) target.scrollIntoView({ block: 'start' });
+  };
+  window.addEventListener('hashchange', () => { if (keyFromHash(location.hash)) follow(); });
+  // Back from a problem returns to the same place in the list.
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest && ev.target.closest('a.problem-link')) history.replaceState({ y: scrollY }, '');
+  });
+  window.addEventListener('popstate', (ev) => {
+    const y = ev.state && ev.state.y;
+    if (typeof y === 'number' && !keyFromHash(location.hash)) requestAnimationFrame(() => window.scrollTo(0, y));
+  });
+  if (location.hash) requestAnimationFrame(follow);
 }
 
 main();

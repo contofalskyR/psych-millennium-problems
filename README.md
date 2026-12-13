@@ -2,8 +2,8 @@
 
 A two-page companion to the Substack article.
 
-- **The proposal** (`index.html`): title, summary, the three requirements, the eleven problems, and a "Sign or suggest a problem" button.
-- **The response** (`response.html`): how many have signed, a bubble board of which problems signatories back or suggest (the 20 most-backed, with a "Show all" switch; tapping a circle shows who backed it by field and by name, and every approved suggestion filed under it), the same information as a ranked list, and a searchable list of signatories.
+- **The proposal** (`index.html`): title, summary, the three requirements, the eleven problems, a "Sign or suggest a problem" button and a "See signatories" link. Once 5 signatures are approved, a strip under the button reads "Signed by N academics" with the 12 most recent names and affiliations (each linked to its ORCID iD) and a "See all N" link. It stays hidden below 5, and shows nothing if the public data can't be loaded.
+- **The response** (`response.html`): how many have signed, a bubble board of which problems signatories back or suggest (the 20 most-backed, with a "Show all" switch; tapping a circle shows who backed it by field and by name, and every approved suggestion filed under it), the same information as a ranked list, and a searchable list of signatories. Each person's entry says what they did: "Signed", "Backs: …" and "Suggested: …"; each problem name opens that circle's details. People who suggested a problem without signing are listed after the signatories, under "Suggested a problem without signing", and are not counted. Jump links at the top lead to the board and to the list; `response.html#signatories` links straight to the list, and `response.html#problem=dream-function` opens a problem.
 
 Live address: **https://contofalskyr.github.io/psych-millennium-problems/**
 
@@ -69,14 +69,15 @@ If you make a typing mistake, nothing breaks. GitHub refuses to publish, emails 
 
 `setup/google-setup.gs` created everything described above in one run. For the record, the form has:
 - **Name**, **Affiliation**, **Field** (dropdown), **Career stage** (dropdown, private) and **ORCID iD**. The ORCID question only accepts the 0000-0000-0000-0000 pattern.
-- A required **Consent** box: "Show my name, affiliation, field and ORCID iD publicly as a signatory, along with the problems I back or suggest."
-- An optional checklist of the eleven problems.
-- An optional suggestion section: a two-to-five-word **short name**, a **description**, and **what would count as solving it**.
+- A required **Do you sign this proposal?**: "Yes, list me as a signatory" or "No, I only want to suggest a problem". (Added to the live form by running `addSignQuestion` once; responses from before it count as Yes.)
+- A required **Consent** box: "Show my name, affiliation, field and ORCID iD publicly: as a signatory with the problems I back or suggest if I sign, or with my suggestion only if I do not sign."
+- An optional checklist of the eleven problems. It is ignored for people who answer No.
+- A suggestion section (optional for signers; the point of the form for people who don't sign): a two-to-five-word **short name**, a **description**, and **what would count as solving it**.
 - An optional **email**, which is never shown.
 
 Email collection and sign-in are off.
 
-In the private spreadsheet, columns A–L are the form answers. You use three extra columns:
+In the private spreadsheet, the first columns are the form answers (the "Do you sign this proposal?" column sits with them; the script finds every column by its header, not its letter). You use three extra columns:
 - **M "Signature approved"** and **N "Suggestion approved"** are tick boxes.
 - **O "Map label"** is filled in automatically with the signer's short name, and you can edit it.
 
@@ -126,8 +127,9 @@ That publishes the changes.
   - The script fills in **ORCID name**, **Name matches** and **ORCID shows** from ORCID's public record a few seconds after each response arrives. If ORCID can't be reached, it tries again every hour.
   - Check is advice only. Nothing is ever approved automatically, and you can still approve a red row, for example someone whose ORCID record is private but whom you know.
   - "iD already approved in row N" usually means a correction: approve the new row, untick the old one.
-  - Tick **Signature approved** to show a signature.
-  - Also tick **Suggestion approved** to put that row's suggestion on the bubble board.
+  - Look at **Do you sign this proposal?** next.
+  - **Signers (Yes):** tick **Signature approved** to show the signature. Also tick **Suggestion approved** to put their suggestion on the bubble board.
+  - **Suggest-only (No):** tick only **Suggestion approved**. That lists them under "Suggested a problem without signing" and puts their suggestion on the board. **Signature approved** does nothing on these rows, and their ticked problems are never published. If they left the suggestion blank, Check says "does not sign and suggests no problem: nothing to show".
   - The public list updates within seconds, and the site shows the change the next time someone loads the page.
 - **Merging near-duplicate suggestions:** edit **Map label** so they share one label. For example, give "Episodic future thinking" and "Mental time travel" both the label `Mental Time Travel`.
   - Capitals, spacing and punctuation don't matter.
@@ -139,7 +141,7 @@ That publishes the changes.
   - Tick the box again to reopen.
   - Google's own switch works too: in the form editor, click **Published** (top right), turn off **Accepting responses**, then click **Save**. The tick box follows whichever you used last.
 - **Removal requests:**
-  1. Untick **Signature approved**. The signature leaves the site within seconds.
+  1. Untick **Signature approved** (for someone who didn't sign, **Suggestion approved**). They leave the site within seconds.
   2. Delete the row in the private spreadsheet.
   3. In the form, open **Responses → Individual**, find the response and click the bin icon. The form keeps its own copy.
   4. Reply to confirm.
@@ -189,7 +191,9 @@ tests/                      node --test: orcid, tally (counting, top 20, votes),
 **Counting rules** (`assets/js/tally.js`, tested in `tests/tally.test.mjs`):
 - A signature counts once per valid ORCID iD, and the latest row wins.
 - A map entry's count is the number of distinct iDs that backed it or suggested it.
-- A suggestion counts only if its iD is on the signatory list.
+- The front-page strip uses the same list: the 12 latest entries, newest first; hidden below 5.
+- People who answered No to "Do you sign this proposal?" are listed separately and never counted as signatories (not in the headline count, not in the front-page strip). Their "problems backed" answers are ignored, and the sync never publishes them.
+- A suggestion counts only if its iD is on the public list, as a signatory or as someone who suggested without signing. So a circle can include people who did not sign, and circle counts say "people" rather than "signatories".
 - Labels match ignoring case, accents, spacing and punctuation.
 - The article's problems always appear, even at zero.
 - A circle's area is a small base plus an amount proportional to its count.

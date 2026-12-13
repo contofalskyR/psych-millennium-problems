@@ -3,11 +3,19 @@
 // as HTML, so nothing typed into the form or the content file can run code.
 
 import { isOpen } from './tally.js';
+import { parseCsv } from './csv.js';
 
 export async function loadContent() {
   const res = await fetch('content/site.json', { cache: 'no-cache' });
   if (!res.ok) throw new Error(`content/site.json: HTTP ${res.status}`);
   return res.json();
+}
+
+/** Fetches a published CSV tab (no cookies, no referrer) and parses it. */
+export async function fetchCsv(url) {
+  const res = await fetch(String(url).trim(), { credentials: 'omit', cache: 'no-cache', referrerPolicy: 'no-referrer' });
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return parseCsv(await res.text());
 }
 
 /** el('p', { class: 'x' }, 'text', otherNode) */

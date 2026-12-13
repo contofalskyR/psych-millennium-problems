@@ -54,7 +54,18 @@ const STAGES = [
   'Mid-career or senior faculty', 'Researcher outside academia', 'Clinician',
   'Emeritus', 'Other',
 ];
-const CONSENT = 'Show my name, affiliation, field and ORCID iD publicly as a signatory, along with the problems I back or suggest.';
+const CONSENT = 'Show my name, affiliation, field and ORCID iD publicly: as a signatory with the problems I back or suggest '
+  + 'if I sign, or with my suggestion only if I do not sign.';
+const SIGN_YES = 'Yes, list me as a signatory';
+const SIGN_NO = 'No, I only want to suggest a problem';
+const FORM_DESCRIPTION = 'Sign the proposal for Millennium-style problems in psychology, say which problems you back, '
+  + 'and suggest your own, or suggest a problem without signing. It takes about three minutes and you will need your ORCID iD.\n\n'
+  + 'After a short review, your name, affiliation, field and ORCID iD are shown publicly: as a signatory with the problems '
+  + 'you back or suggest, or, if you do not sign, with your suggestion only. People who do not sign are not counted as '
+  + 'signatories. Your career stage and email are never shown.';
+const BACKED_HELP = 'Skip this if you are only suggesting a problem: it is ignored unless you sign.';
+const SUGGEST_TITLE = 'Suggest a problem';
+const SUGGEST_HELP = 'Optional if you sign. If you are not signing, this is the part that counts.';
 
 // Question titles. These become the response sheet's column headers.
 const Q = {
@@ -63,6 +74,7 @@ const Q = {
   field: 'Field',
   stage: 'Career stage',
   orcid: 'ORCID iD',
+  signs: 'Do you sign this proposal?',
   consent: 'Consent',
   backed: 'Which of these problems would you back?',
   shortName: 'Short name for your problem',
@@ -97,15 +109,16 @@ const ORCID_API = 'https://pub.orcid.org/v3.0/';
 const LOOKUPS_PER_RUN = 300;
 
 // Wording that can be refreshed later with refreshWording().
-const CONFIRMATION = 'Thank you for signing. Your name will appear on the site after a short review, usually within a day.';
+const CONFIRMATION = 'Thank you for taking part. Your name will appear on the site after a short review, usually within a day.';
 const ORCID_HELP = 'Your ORCID iD is the 16-digit number shown under your name when you sign in at https://orcid.org. '
   + 'No iD yet? Creating one is free and takes about two minutes: https://orcid.org/register. '
   + 'Format: 0000-0000-0000-0000.';
 const PAUSE_TAB = 'Pause';
 const PAUSED_MESSAGE = 'Signing is paused for a short while. Please try again later.';
 const SHORT_NAME_HELP = 'Two to five words. This is what appears on the bubble board.';
-const NOTE_SIG = 'Tick to show this signature on the site.';
-const NOTE_SUG = 'Tick to also show this row\'s suggestion on the bubble board (needs Signature approved too).';
+const NOTE_SIG = 'Tick to show this signature on the site. Has no effect on rows that answered No to signing.';
+const NOTE_SUG = 'Tick to show this row\'s suggestion on the bubble board. If they signed, it needs Signature approved too. '
+  + 'If they answered No to signing, tick only this box: it lists them under "Suggested a problem without signing".';
 const NOTE_LABEL = 'What the suggestion is called on the bubble board. Starts as the signer\'s short name. '
   + 'Give near-duplicate suggestions the same label so they count together, or type one of the eleven problem names to add it to that problem.';
 
@@ -127,11 +140,7 @@ function setUp() {
   // 1. The form.
   const form = FormApp.create('Sign: ' + TITLE);
   form.setTitle('Sign: Suggesting Millennium-Problems for Psychology');
-  form.setDescription(
-    'Sign the proposal for Millennium-style problems in psychology, say which problems you back, '
-    + 'and suggest your own. It takes about three minutes and you will need your ORCID iD.\n\n'
-    + 'After a short review, your name, affiliation, field and ORCID iD are shown publicly, along with '
-    + 'the problems you back or suggest. Your career stage and email are never shown.');
+  form.setDescription(FORM_DESCRIPTION);
   tryIt_(() => form.setCollectEmail(false));
   tryIt_(() => form.setLimitOneResponsePerUser(false));
   tryIt_(() => form.setRequireLogin(false));
@@ -149,10 +158,10 @@ function setUp() {
     .setValidation(FormApp.createTextValidation()
       .setHelpText('Please enter your ORCID iD with dashes, like 0000-0002-1825-0097.')
       .requireTextMatchesPattern(ORCID_PATTERN).build());
+  form.addMultipleChoiceItem().setTitle(Q.signs).setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
   form.addCheckboxItem().setTitle(Q.consent).setChoiceValues([CONSENT]).setRequired(true);
-  form.addCheckboxItem().setTitle(Q.backed).setChoiceValues(PROBLEMS).setRequired(false);
-  form.addSectionHeaderItem().setTitle('Suggest a problem (optional)')
-    .setHelpText('Leave this part blank if you only want to sign.');
+  form.addCheckboxItem().setTitle(Q.backed).setHelpText(BACKED_HELP).setChoiceValues(PROBLEMS).setRequired(false);
+  form.addSectionHeaderItem().setTitle(SUGGEST_TITLE).setHelpText(SUGGEST_HELP);
   form.addTextItem().setTitle(Q.shortName)
     .setHelpText(SHORT_NAME_HELP)
     .setValidation(FormApp.createTextValidation()
@@ -236,9 +245,16 @@ function refreshWording() {
   const form = FormApp.openById(p.getProperty('FORM_ID'));
   let changed = 0;
   form.setConfirmationMessage(CONFIRMATION); changed++;
+  form.setDescription(FORM_DESCRIPTION); changed++;
   form.getItems().forEach((item) => {
-    if (item.getTitle() === Q.shortName) { item.setHelpText(SHORT_NAME_HELP); changed++; }
-    if (item.getTitle() === Q.orcid) { item.setHelpText(ORCID_HELP); changed++; }
+    const title = item.getTitle();
+    if (title === Q.shortName) { item.setHelpText(SHORT_NAME_HELP); changed++; }
+    if (title === Q.orcid) { item.setHelpText(ORCID_HELP); changed++; }
+    if (title === Q.consent) { item.asCheckboxItem().setChoiceValues([CONSENT]); changed++; }
+    if (title === Q.backed) { item.setHelpText(BACKED_HELP); changed++; }
+    if (item.getType() === FormApp.ItemType.SECTION_HEADER && title.indexOf('Suggest a problem') === 0) {
+      item.setTitle(SUGGEST_TITLE).setHelpText(SUGGEST_HELP); changed++;
+    }
   });
   const sheet = responsesSheet_();
   const head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
@@ -246,8 +262,38 @@ function refreshWording() {
     const i = head.indexOf(title);
     if (i >= 0) { sheet.getRange(1, i + 1).setNote(note); changed++; }
   });
-  console.log('Updated ' + changed + ' places (expected 6: confirmation message, two help texts, three sheet notes).');
+  console.log('Updated ' + changed + ' places (expected 10: confirmation message, description, consent, three help texts, '
+    + 'the suggestion heading, three sheet notes).');
   console.log('Form editor: ' + form.getEditUrl());
+}
+
+/**
+ * Run once on a form made before people could suggest without signing:
+ * adds the required "Do you sign this proposal?" question just above
+ * Consent, updates the wording that mentions signing, and republishes
+ * the public tabs with their new "Signs" column. Safe to run again.
+ */
+function addSignQuestion() {
+  const p = PropertiesService.getScriptProperties();
+  const form = FormApp.openById(p.getProperty('FORM_ID'));
+  const items = form.getItems();
+  let q = items.find((item) => item.getTitle() === Q.signs);
+  if (!q) {
+    q = form.addMultipleChoiceItem().setTitle(Q.signs).setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
+    const consent = form.getItems().find((item) => item.getTitle() === Q.consent);
+    if (consent) form.moveItem(q.getIndex(), consent.getIndex());
+    console.log('Added the question "' + Q.signs + '".');
+  } else {
+    q.asMultipleChoiceItem().setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
+    console.log('The question was already there; its answers are up to date.');
+  }
+  refreshWording();
+  // The responses sheet gets its new column a moment after the question is added.
+  for (let i = 0; i < 10 && responsesSheet_().getRange(1, 1, 1, responsesSheet_().getLastColumn())
+    .getValues()[0].map((h) => String(h).trim()).indexOf(Q.signs) < 0; i++) Utilities.sleep(1000);
+  syncPublic();
+  refreshChecks();
+  console.log('Done. Earlier responses, which never saw the question, count as signing.');
 }
 
 // ------------------------------------------------- brigading checks ---
@@ -317,10 +363,14 @@ function refreshChecks() {
     const values = sheet.getDataRange().getValues();
     const c = columns_(values[0]);
     if (c.check < 0 || values.length < 2) return;
-    const checks = checkColumn_(values.slice(1).map((row) => ({
-      orcid: row[c.orcid], approved: row[c.sig] === true, orcidName: row[c.orcidName],
-      match: row[c.match], shows: row[c.shows],
-    })));
+    const checks = checkColumn_(values.slice(1).map((row) => {
+      const signs = signs_(c.signs < 0 ? '' : row[c.signs]);
+      return {
+        orcid: row[c.orcid], approved: signs ? row[c.sig] === true : row[c.sug] === true,
+        orcidName: row[c.orcidName], match: row[c.match], shows: row[c.shows],
+        signs, suggests: String(row[c.shortName]).trim() !== '',
+      };
+    }));
     sheet.getRange(2, c.check + 1, checks.length, 1).setValues(checks.map((v) => [v]));
   } finally {
     lock.releaseLock();
@@ -513,6 +563,7 @@ function checkColumn_(rows) {
       else if (r.match !== 'Yes') why.push('name does not match ORCID');
       if (!String(r.shows).startsWith('Yes')) why.push('ORCID record shows no affiliation or work');
     }
+    if (r.signs === false && !r.suggests) why.push('does not sign and suggests no problem: nothing to show');
     const others = (approvedAt[id] || []).filter((n) => n !== i + 2);
     if (others.length) why.push('iD already approved in row ' + others.join(', '));
     return why.length ? why.join('; ') : 'OK';
@@ -595,26 +646,46 @@ function syncPublic() {
   if (!lock.tryLock(30000)) return;
   try {
     const props = PropertiesService.getScriptProperties();
-    const values = responsesSheet_().getDataRange().getValues();
-    const c = columns_(values[0]);
-
-    const sigs = [['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed']];
-    const sugs = [['ORCID iD', 'Map label', 'Description', 'What would count as solving it']];
-    values.slice(1).forEach((row) => {
-      if (row[c.sig] !== true) return;
-      sigs.push([row[c.name], row[c.affiliation], row[c.field], row[c.orcid], row[c.backed]]);
-      const label = String(row[c.label]).trim() || String(row[c.shortName]).trim();
-      if (row[c.sug] === true && label) {
-        sugs.push([row[c.orcid], label, row[c.description], row[c.finishLine]]);
-      }
-    });
-
+    const { sigs, sugs } = publicRows_(responsesSheet_().getDataRange().getValues());
     const pub = SpreadsheetApp.openById(props.getProperty('PUBLIC_ID'));
     writeTab_(sheetById_(pub, props.getProperty('PUBLIC_SIG_GID')), sigs);
     writeTab_(sheetById_(pub, props.getProperty('PUBLIC_SUG_GID')), sugs);
   } finally {
     lock.releaseLock();
   }
+}
+
+/** "No, I only want to suggest a problem" -> false. Yes, or blank (answered before the question existed) -> true. */
+function signs_(answer) {
+  return !/^\s*no\b/i.test(String(answer == null ? '' : answer));
+}
+
+/**
+ * The private sheet's values (header row first) -> the two public tabs.
+ * Only these columns ever leave the private sheet. Signers need "Signature
+ * approved" (their suggestion also needs "Suggestion approved"). People
+ * who answered No to signing need only "Suggestion approved" and a
+ * suggestion; they are published with Signs = No and no problems backed.
+ */
+function publicRows_(values) {
+  const c = columns_(values[0]);
+  const sigs = [['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed', 'Signs']];
+  const sugs = [['ORCID iD', 'Map label', 'Description', 'What would count as solving it']];
+  values.slice(1).forEach((row) => {
+    const signs = signs_(c.signs < 0 ? '' : row[c.signs]);
+    const label = String(row[c.label]).trim() || String(row[c.shortName]).trim();
+    const suggestion = row[c.sug] === true && label !== '';
+    const person = (backed, yesNo) => [row[c.name], row[c.affiliation], row[c.field], row[c.orcid], backed, yesNo];
+    if (signs) {
+      if (row[c.sig] !== true) return;
+      sigs.push(person(row[c.backed], 'Yes'));
+    } else {
+      if (!suggestion) return;
+      sigs.push(person('', 'No')); // their "problems backed" answer is never published
+    }
+    if (suggestion) sugs.push([row[c.orcid], label, row[c.description], row[c.finishLine]]);
+  });
+  return { sigs, sugs };
 }
 
 // ----------------------------------------------------------- helpers ---
@@ -661,6 +732,8 @@ function columns_(headerRow) {
     name: find(Q.name), affiliation: find(Q.affiliation), field: find(Q.field), orcid: find(Q.orcid),
     backed: find(Q.backed), shortName: find(Q.shortName), description: find(Q.description),
     finishLine: find(Q.finishLine), sig: find(COL_SIG), sug: find(COL_SUG), label: find(COL_LABEL),
+    // Optional: added by addSignQuestion() (blank before it existed).
+    signs: head.indexOf(Q.signs),
     // Optional: added by addChecks().
     orcidName: head.indexOf(COL_ORCID_NAME), match: head.indexOf(COL_MATCH),
     shows: head.indexOf(COL_SHOWS), check: head.indexOf(COL_CHECK),

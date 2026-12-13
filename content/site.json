@@ -1,6 +1,5 @@
 {
   "_how_to_edit": "Change only the text between quotes. Keep every comma, colon and bracket. Inside text, write a double quote as \\\" or use curly quotes “ ”. If you make a typing mistake, the live site is not affected: GitHub refuses to publish, emails you, and the old version stays up.",
-
   "settings": {
     "ARTICLE_URL": "",
     "FORM_URL": "https://forms.gle/fCPdYjp21Vhi5Hkx8",
@@ -9,7 +8,6 @@
     "REMOVAL_EMAIL": "robert.contofalsky@gmail.com",
     "_notes": "ARTICLE_URL: your Substack link; the 'Read the article' link stays hidden while it is empty. FORM_URL: the Google Form's share link. SIGNATURES_CSV_URL and SUGGESTIONS_CSV_URL: the CSV links of the two tabs of the public-data spreadsheet, as printed by setup/google-setup.gs. Until FORM_URL and both CSV links are filled in, the site hides the Sign button, says 'Signatures open soon' and shows the eleven problems at zero. REMOVAL_EMAIL: shown in the privacy note."
   },
-
   "site": {
     "title": "Suggesting Millennium-Problems for Psychology",
     "subtitle": "Diagnostic criteria for the field",
@@ -21,7 +19,6 @@
     "articleLink": "Read the article",
     "responseLink": "See who has signed and where they overlap"
   },
-
   "proposal": {
     "summaryHeading": "Summary",
     "summary": [
@@ -29,14 +26,14 @@
       "Psychology has become increasingly specialized. We have advanced our respective areas without necessarily advancing psychology as a unified science of mind and behavior, and the knowledge produced in one area rarely informs the questions asked in another. This is not an existential crisis: it is the natural result of scientists following their interests into ever more complex questions. But it means no one can easily keep track of where the frontier is, or draw a map showing where each finding fits.",
       "The list below is a proposal to start that conversation. It is not comprehensive, and it may even be wrong. Earlier initiatives asked what the world needs from psychology, or how the field should run itself. This one is narrower: what do we still not understand about the mind, and what would understanding look like?"
     ],
-
     "requirementsHeading": "Three requirements for a Millennium-style problem",
     "requirementsIntro": "Before listing the problems, here is what I think qualifies one.",
     "requirements": [
       {
         "name": "Consensus",
         "text": "Everyone must agree that the problem is a real problem in the field. It must exist as a question that psychologists care about, and the primary disagreement must be about explanation, not validity.",
-        "example": "Willpower. Ego depletion was heavily cited as evidence that willpower acts like a muscle that can be “depleted,” but it has since been disconfirmed, and other traits such as fatigue predict the variation in a person’s willpower."
+        "exampleLabel": "Counter-example",
+        "example": "A problem that fails this test: willpower. Ego depletion was heavily cited as evidence that willpower acts like a muscle that can be “depleted,” but it has since been disconfirmed, and other traits such as fatigue predict the variation in a person’s willpower."
       },
       {
         "name": "Solution",
@@ -50,14 +47,15 @@
       }
     ],
     "requirementsCaveat": "These requirements are not fixed or exhaustive. They are a proposal to stimulate ideas, and a goal to aim for down the line.",
-
     "problemsHeading": "The eleven problems",
     "problemsIntro": "Listed in no particular order. None of these belongs to a single area, and some are much harder than others. By my own criteria, I have not proposed solutions or finish lines: those need consensus, not one person’s declaration.",
-
     "signHeading": "Sign or suggest a problem",
-    "signText": "If you are an academic and think these problems are worth naming, sign with your ORCID iD. You can say which of the eleven you would back, and suggest a problem of your own."
+    "signedBy": "Signed by {count} academics",
+    "seeAll": "See all {count}",
+    "seeAllHidden": " signatories on the response page",
+    "signText": "If you are an academic and think these problems are worth naming, sign with your ORCID iD. You can say which of the eleven you would back, and suggest a problem of your own.",
+    "seeSignatories": "See signatories"
   },
-
   "problems": [
     {
       "title": "Consciousness",
@@ -66,7 +64,7 @@
     },
     {
       "title": "Symbol Grounding",
-      "blurb": "How do words and symbols get their meaning? Words only connect to other words, so at some point a word has to connect to something that is not a word.",
+      "blurb": "How do words and symbols get their meaning? A dictionary only connects words to other words, so at some point a word has to connect to something that is not a word.",
       "origin": "Proposed by Stevan Harnad (1990)."
     },
     {
@@ -76,13 +74,13 @@
     },
     {
       "title": "Language Acquisition",
-      "blurb": "How does a child build a full grammar between birth and a couple of years old? How is it even possible for neurons to store language and its structure?",
+      "blurb": "How does a child build a full grammar in their first few years? How is it even possible for neurons to store language and its structure?",
       "origin": "Raised by Chomsky (1959) in his challenge to behaviorism."
     },
     {
       "title": "Intelligence",
       "blurb": "Why are some people smarter than others, and what is intelligent behavior? How is intelligence distributed in the brain?",
-      "origin": "One of the first problems identified in psychology; see Deary, Penke & Johnson (2012)."
+      "origin": "One of the first problems identified in psychology; see Deary, Penke & Johnson (2010)."
     },
     {
       "title": "Memory Storage",
@@ -115,7 +113,6 @@
       "origin": "Raised by Haidt (2007); John C. Gibbs (2019) connects many themes in moral psychology."
     }
   ],
-
   "response": {
     "heading": "The response",
     "intro": "Who has signed, which problems they back, and what they suggest.",
@@ -124,16 +121,15 @@
     "loading": "Loading signatures…",
     "loadError": "The signatures could not be loaded just now. Please try again in a few minutes.",
     "noSignatures": "No signatures yet.",
-
     "mapHeading": "Where signatories overlap",
-    "mapIntro": "Each circle is a problem. Its area grows with the number of signatories who backed or suggested it. Select a circle to see its count and description.",
+    "mapIntro": "Each circle is a problem. Its area grows with the number of people who backed or suggested it. Select a circle to see its count and description.",
     "boardNoteTop": "Showing the {shown} most-backed of {total} problems. The ranked list below includes all of them.",
     "boardNoteAll": "Showing all {total} problems.",
     "showAll": "Show all {total} problems",
     "backThis": "Back this",
     "undoBack": "You back this · Undo",
     "legendProposed": "Proposed in the article",
-    "legendSuggested": "Suggested by signatories",
+    "legendSuggested": "Suggested by participants",
     "detailPrompt": "Select a circle above to see its count and description.",
     "finishLineLabel": "What the suggester thinks would count as solving it:",
     "backersHeading": "Who backed or suggested it",
@@ -141,28 +137,34 @@
     "noBackers": "No one has backed this yet.",
     "showAllNames": "Show all {total}",
     "showFewerNames": "Show fewer",
-    "suggestionsHeading": "Suggested by signatories",
-    "alsoSuggestedHeading": "Also suggested by signatories",
-
+    "suggestionsHeading": "Who suggested it",
+    "alsoSuggestedHeading": "Also suggested by participants",
     "rankedHeading": "Ranked list",
     "rankedIntro": "Every problem, from most to least backed: the same information as the board, in full.",
-
     "listHeading": "Signatories",
     "listIntro": "Each ORCID iD is checked for the right format and check digit and linked to orcid.org. The site cannot confirm that an iD belongs to the person who entered it, so each is labelled “self-reported ORCID iD.”",
     "searchLabel": "Search by name, affiliation or field",
     "fieldLabel": "Field",
     "allFields": "All fields",
     "orcidLabel": "self-reported ORCID iD",
-    "noMatches": "No signatories match your search."
+    "noMatches": "No signatories match your search.",
+    "peopleSingular": "person",
+    "peoplePlural": "people",
+    "jumpLabel": "On this page",
+    "didSigned": "Signed",
+    "didBacks": "Backs:",
+    "didSuggested": "Suggested:",
+    "nonSignersHeading": "Suggested a problem without signing",
+    "nonSignersIntro": "These people suggested a problem but did not sign the proposal. They are not counted as signatories.",
+    "noMatchesNonSigners": "No one in this list matches your search."
   },
-
   "privacy": {
     "heading": "Privacy",
     "paragraphs": [
-      "What is collected: signing uses a Google Form that asks for your name, affiliation, field, career stage and ORCID iD and, optionally, which problems you back, a problem you suggest, and an email address.",
-      "Why, and what is public: to show who supports this proposal and where signatories overlap. After I approve a signature, your name, affiliation, field and ORCID iD are shown, along with the problems you back or suggest. Your career stage and email are never published; I use your email only to contact you about this initiative or to confirm a removal request.",
+      "What is collected: the Google Form asks for your name, affiliation, field, career stage and ORCID iD, whether you sign the proposal and, optionally, which problems you back, a problem you suggest, and an email address. You can suggest a problem without signing.",
+      "Why, and what is public: to show who supports this proposal and where people’s views overlap. After I approve your entry, your name, affiliation, field and ORCID iD are shown: as a signatory with the problems you back or suggest, or, if you did not sign, under “Suggested a problem without signing” with your suggestion only. People who do not sign are not counted as signatories, and their answers about which problems they back are never published. Your career stage and email are never published; I use your email only to contact you about this initiative or to confirm a removal request.",
       "This site sets no cookies and has no analytics, trackers or ads. It is hosted by GitHub, and your browser loads the public lists from Google; like any web host, both receive your IP address.",
-      "To have your signature removed, email {{REMOVAL_EMAIL}} with your name and ORCID iD. I will remove it from the public list and delete your form response."
+      "To have your name removed, email {{REMOVAL_EMAIL}} with your name and ORCID iD. I will remove it from the public lists and delete your form response."
     ]
   }
 }

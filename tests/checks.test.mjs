@@ -7,8 +7,9 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../setup/google-setup.gs', import.meta.url), 'utf8');
 const gs = vm.createContext({});
-vm.runInContext(`${source}\nthis.MARK = MARK; this.ORCID_API_FOR_TEST = ORCID_API;`, gs);
-const { orcidId_, orcidChecksumOk_, normName_, recordFacts_, nameMatch_, showsText_, lookupCells_, checkColumn_, MARK } = gs;
+vm.runInContext(`${source}\nthis.MARK = MARK; this.ORCID_API_FOR_TEST = ORCID_API; this.Q = Q; this.SIGN_YES = SIGN_YES; this.SIGN_NO = SIGN_NO;`, gs);
+const { orcidId_, orcidChecksumOk_, normName_, recordFacts_, nameMatch_, showsText_, lookupCells_, checkColumn_, MARK,
+  signs_, publicRows_, Q, SIGN_YES, SIGN_NO } = gs;
 
 const CARBERRY = '0000-0002-1825-0097'; // ORCID's public example record
 const record = ({ given = 'Josiah', family = 'Carberry', credit, others = [], emp = 2, edu = 0, works = 6 } = {}) => ({
@@ -130,4 +131,64 @@ test('the script may only contact ORCID: manifest limit and every fetch', () => 
   for (const f of fetches) assert.ok(/ORCID_API|batch\.map|example\.com/.test(f), f);
   const urls = source.match(/url:\s*[^,]+/g) || [];
   for (const u of urls) assert.ok(u.includes('ORCID_API'), u);
+});
+
+// ------------------------------------------- suggesting without signing ---
+
+// A private sheet as the form fills it, with the private columns that must never leave it.
+const HEAD = ['Timestamp', Q.name, Q.affiliation, Q.field, Q.stage, Q.orcid, Q.signs, Q.consent, Q.backed,
+  Q.shortName, Q.description, Q.finishLine, Q.email, 'Signature approved', 'Suggestion approved', 'Map label',
+  'ORCID name', 'Name matches', 'ORCID shows', 'Check'];
+const response = ({ name, orcid, signs = SIGN_YES, backed = 'Consciousness', short = '', sig = false, sug = false }) => [
+  '2026-12-13', name, 'Uni', 'Social', 'PhD student', orcid, signs, 'yes', backed,
+  short, short ? 'Why it matters' : '', short ? 'A finish line' : '', `${name}@example.com`, sig, sug, short,
+  name, 'Yes', 'Yes: 1 work', 'OK'];
+
+test('signing answer: only an explicit No means not signing', () => {
+  assert.equal(signs_(SIGN_YES), true);
+  assert.equal(signs_(SIGN_NO), false);
+  assert.equal(signs_(''), true, 'answered before the question existed');
+  assert.equal(signs_(undefined), true);
+  assert.equal(signs_('Not sure'), true, 'only the word No counts as No');
+});
+
+test('public tabs: who is published, and with which columns', () => {
+  const { sigs, sugs } = plain(publicRows_([HEAD,
+    response({ name: 'Signed only', orcid: '0000-0002-1825-0097', sig: true }),
+    response({ name: 'Signed and suggested', orcid: '0000-0001-5109-3700', short: 'Memory Limits', sig: true, sug: true }),
+    response({ name: 'Suggested only', orcid: '0000-0002-1694-233X', signs: SIGN_NO, backed: 'Morality, Consciousness', short: 'Dream Function', sug: true }),
+    response({ name: 'No, not approved', orcid: '0000-0003-1415-9269', signs: SIGN_NO, short: 'Pending Idea' }),
+    response({ name: 'No, ticked the wrong box', orcid: '0000-0002-9079-593X', signs: SIGN_NO, short: 'Wrong Box', sig: true }),
+    response({ name: 'No, nothing suggested', orcid: '0000-0001-2345-6789', signs: SIGN_NO, sug: true }),
+    response({ name: 'Yes, suggestion only ticked', orcid: '0000-0002-7183-4567', short: 'Half Ticked', sug: true }),
+  ]));
+  assert.deepEqual(sigs, [
+    ['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed', 'Signs'],
+    ['Signed only', 'Uni', 'Social', '0000-0002-1825-0097', 'Consciousness', 'Yes'],
+    ['Signed and suggested', 'Uni', 'Social', '0000-0001-5109-3700', 'Consciousness', 'Yes'],
+    ['Suggested only', 'Uni', 'Social', '0000-0002-1694-233X', '', 'No'],
+  ], 'a non-signer\'s "problems backed" answer is never published');
+  assert.deepEqual(sugs, [
+    ['ORCID iD', 'Map label', 'Description', 'What would count as solving it'],
+    ['0000-0001-5109-3700', 'Memory Limits', 'Why it matters', 'A finish line'],
+    ['0000-0002-1694-233X', 'Dream Function', 'Why it matters', 'A finish line'],
+  ]);
+  const published = JSON.stringify([sigs, sugs]);
+  for (const secret of ['example.com', 'PhD student', '2026-12-13', 'Pending Idea', 'Wrong Box', 'Half Ticked', 'OK', 'Yes: 1 work']) {
+    assert.ok(!published.includes(secret), `${secret} must stay private`);
+  }
+});
+
+test('public tabs: a sheet from before the question existed counts everyone as signing', () => {
+  const head = HEAD.filter((h) => h !== Q.signs);
+  const row = response({ name: 'Early', orcid: '0000-0002-1825-0097', sig: true }).filter((_, i) => HEAD[i] !== Q.signs);
+  assert.deepEqual(plain(publicRows_([head, row])).sigs[1], ['Early', 'Uni', 'Social', '0000-0002-1825-0097', 'Consciousness', 'Yes']);
+});
+
+test('check column: someone who neither signs nor suggests is flagged', () => {
+  const ok = { orcid: '0000-0002-1825-0097', approved: false, orcidName: 'Josiah Carberry', match: 'Yes', shows: 'Yes: 1 work' };
+  assert.deepEqual(plain(checkColumn_([
+    { ...ok, signs: false, suggests: false },
+    { ...ok, orcid: '0000-0001-5109-3700', signs: false, suggests: true },
+  ])), ['does not sign and suggests no problem: nothing to show', 'OK']);
 });

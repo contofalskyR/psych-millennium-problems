@@ -96,6 +96,25 @@ main:focus { outline: none; }
 .article-link { font-family: var(--sans); font-weight: 600; }
 .sign-note.closed { color: var(--text); font-weight: 600; }
 
+/* "Signed by N academics" under the first Sign button. */
+.signed {
+  margin-top: 1.25rem; padding: 1rem 1.25rem 0.9rem; background: var(--surface);
+  border-left: 4px solid var(--accent); border-radius: 0 6px 6px 0;
+}
+.signed .signed-heading {
+  font-family: var(--sans); font-size: 1.05rem; font-weight: 700; margin: 0 0 0.5rem;
+  padding-top: 0; border-top: 0;
+}
+.signed-names {
+  list-style: none; margin: 0; padding: 0; font-size: 0.95rem; line-height: 1.4;
+  display: grid; grid-template-columns: 1fr; gap: 0.35rem 1.5rem;
+}
+@media (min-width: 560px) { .signed-names { grid-template-columns: 1fr 1fr; } }
+.signed-names li { padding-left: 0.9rem; text-indent: -0.9rem; } /* wrapped affiliation lines indent */
+.signed-names a { font-weight: 600; }
+.signed-aff { color: var(--muted); }
+.signed-all { margin: 0.6rem 0 0; font-family: var(--sans); font-size: 0.95rem; font-weight: 600; }
+
 .button {
   display: inline-flex; align-items: center;
   min-height: 44px;
@@ -268,3 +287,18 @@ ol.requirements, ol.problems { padding-left: 1.75rem; }
   .site-header nav, .sign-panel, .skip-link, .filters, .actions { display: none; }
   body { background: #fff; color: #000; }
 }
+
+/* Response page: jump links under the count. */
+.jump { font-family: var(--sans); font-size: 0.95rem; margin: 0.75rem 0 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: baseline; }
+.jump > span { color: var(--muted); }
+.jump ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.jump a { font-weight: 600; }
+#map-h, #signatories, #nonsigners { scroll-margin-top: 1rem; }
+.map-detail:focus { outline: none; }
+.map-detail:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+/* What each person did: Signed / Backs: … / Suggested: … */
+.sig-did { list-style: none; margin: 0.3rem 0 0.35rem; padding: 0; font-size: 0.95rem; line-height: 1.45; }
+.sig-did li { margin: 0.1rem 0; }
+.did-label { font-family: var(--sans); font-weight: 600; font-size: 0.9rem; }
+#nonsigners { margin-top: 2rem; }

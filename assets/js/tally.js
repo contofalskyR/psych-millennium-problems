@@ -8,7 +8,12 @@
 // - Each iD counts once. If someone signed twice, their latest row is used.
 // - An entry's count is the number of distinct iDs that backed it or
 //   suggested it. Someone who did both counts once.
-// - A suggestion counts only if its signer is on the signatory list.
+// - People can suggest a problem without signing ("Signs" = No). They are
+//   listed separately, never counted as signatories, and their "problems
+//   backed" answers are ignored. A blank "Signs" (rows from before the
+//   question existed) counts as signing.
+// - A suggestion counts only if its author is on the public list (as a
+//   signatory or as someone who suggested without signing).
 // - Labels match ignoring case, spacing, accents and punctuation, so a
 //   suggestion labelled "consciousness" adds to the article's Consciousness.
 // - The article's problems are always counted, even at zero.
@@ -37,6 +42,7 @@ const SIGNATURE_COLUMNS = {
   field: ['field'],
   orcid: ['orcid id', 'orcid'],
   backed: ['problems backed', 'which of these problems would you back'],
+  signs: ['signs', 'do you sign this proposal'],
 };
 const SUGGESTION_COLUMNS = {
   orcid: ['orcid id', 'orcid'],
@@ -68,13 +74,20 @@ export function parseBacked(cell, problems) {
   return problems.map((p) => labelKey(p.title)).filter((k) => pieces.has(k));
 }
 
+/** "No", "No, I only want to suggest a problem" -> false; "Yes…" or blank -> true. */
+export function parseSigns(cell) {
+  return !/^no\b/.test(labelKey(cell));
+}
+
 /**
- * Rows of the "Public signatures" tab (first row = headers) -> signatories.
- * Returns { signatories, rejected } where rejected counts rows dropped for a
- * missing or invalid ORCID iD.
+ * Rows of the "Public signatures" tab (first row = headers) -> people.
+ * Returns { signatories, nonSigners, rejected }: signatories answered Yes
+ * (or nothing); nonSigners only suggested a problem; rejected counts rows
+ * dropped for a missing or invalid ORCID iD. Each iD appears once, in one
+ * of the two lists, from its latest row.
  */
 export function parseSignatures(rows, problems) {
-  if (!Array.isArray(rows) || rows.length === 0) return { signatories: [], rejected: 0 };
+  if (!Array.isArray(rows) || rows.length === 0) return { signatories: [], nonSigners: [], rejected: 0 };
   const get = columnIndex(rows[0], SIGNATURE_COLUMNS, ['name', 'orcid'], 'Public signatures');
   const byOrcid = new Map();
   let rejected = 0;
@@ -84,16 +97,60 @@ export function parseSignatures(rows, problems) {
     if (!name && !rawOrcid) continue; // blank row
     const check = validateOrcid(rawOrcid);
     if (!check.valid || !name) { rejected++; continue; }
-    // Later rows replace earlier ones: the latest entry wins.
+    // Later rows replace earlier ones: the latest entry wins, and moves to
+    // the end, so the list stays in order of each person's latest entry.
+    const signs = parseSigns(get(row, 'signs'));
+    byOrcid.delete(check.id);
     byOrcid.set(check.id, {
       name,
       affiliation: get(row, 'affiliation'),
       field: get(row, 'field'),
       orcid: check.id,
-      backed: parseBacked(get(row, 'backed'), problems),
+      signs,
+      backed: signs ? parseBacked(get(row, 'backed'), problems) : [], // non-signers back nothing
     });
   }
-  return { signatories: [...byOrcid.values()], rejected };
+  const people = [...byOrcid.values()];
+  return { signatories: people.filter((p) => p.signs), nonSigners: people.filter((p) => !p.signs), rejected };
+}
+
+/**
+ * What one person did, for the list: whether they signed, the problems they
+ * back and the suggestions they made that are on the board, as board
+ * entries ({ key, label }) in board order. `entries` is buildMap() output.
+ */
+export function activityOf(person, suggestions, entries) {
+  const byKey = new Map(entries.map((e) => [e.key, e]));
+  const pick = (keys) => [...new Set(keys)].filter((k) => byKey.has(k))
+    .map((k) => ({ key: k, label: byKey.get(k).label }));
+  return {
+    signed: person.signs !== false,
+    backs: person.signs === false ? [] : pick(person.backed || []),
+    suggested: pick(suggestions.filter((g) => g.orcid === person.orcid).map((g) => g.key)),
+  };
+}
+
+/** A problem's address on the response page: "#problem=nativism-vs-empiricism". */
+export const problemHash = (key) => `#problem=${String(key).replace(/ /g, '-')}`;
+export const keyFromHash = (hash) => {
+  const m = String(hash || '').match(/^#problem=([a-z0-9-]+)$/);
+  return m ? m[1].replace(/-/g, ' ') : null;
+};
+
+// ------------------------------------------------- front-page strip ---
+
+export const STRIP_MIN = 5; // fewer approved signatures than this: no strip
+export const STRIP_NAMES = 12;
+
+/**
+ * The front page's "Signed by N academics" strip, from parseSignatures()
+ * output (same counting as the response page), or null to hide it.
+ * Most recent first: the public tab keeps the private sheet's order, which
+ * is the order responses arrived.
+ */
+export function signedStrip(signatories, { min = STRIP_MIN, names = STRIP_NAMES } = {}) {
+  if (!Array.isArray(signatories) || signatories.length < min) return null;
+  return { count: signatories.length, recent: signatories.slice(-names).reverse() };
 }
 
 /** Rows of the "Public suggestions" tab -> suggestions, in sheet order. */
@@ -125,7 +182,7 @@ export function parseSuggestions(rows) {
  * people once ORCID sign-in exists; the static site passes none. A vote,
  * a form tick and a suggestion from the same iD count once together.
  */
-export function buildMap(problems, signatories, suggestions, votes = []) {
+export function buildMap(problems, signatories, suggestions, votes = [], nonSigners = []) {
   const entries = new Map();
   for (const p of problems) {
     const key = labelKey(p.title);
@@ -134,12 +191,12 @@ export function buildMap(problems, signatories, suggestions, votes = []) {
       origin: p.origin || '', finishLine: '', supporters: new Set(),
     });
   }
-  const signed = new Set(signatories.map((s) => s.orcid));
+  const listed = new Set([...signatories, ...nonSigners].map((s) => s.orcid));
   for (const s of signatories) {
     for (const key of s.backed) entries.get(key)?.supporters.add(s.orcid);
   }
   for (const g of suggestions) {
-    if (!signed.has(g.orcid)) continue;
+    if (!listed.has(g.orcid)) continue;
     let e = entries.get(g.key);
     if (!e) {
       // The earliest approved suggestion with this label supplies its text.
