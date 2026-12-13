@@ -80,6 +80,8 @@ In the private spreadsheet, columns A–L are the form answers. You use three ex
 - **M "Signature approved"** and **N "Suggestion approved"** are tick boxes.
 - **O "Map label"** is filled in automatically with the signer's short name, and you can edit it.
 
+Four more columns are filled in by the script; you only read them. They are **P "ORCID name"**, **Q "Name matches"**, **R "ORCID shows"** and **S "Check"** (see *Approving* below). A **Pause** tab holds the tick box that opens and closes the form.
+
 If you ever need the setup links again:
 1. Open the script project.
 2. Choose `setUp` in the toolbar.
@@ -89,7 +91,7 @@ It doesn't create anything twice; it only prints the links again. To set everyth
 
 **If you rename one of the eleven problems** in `content/site.json`, rename the matching checkbox option in the form too. Do the same in `PROBLEMS` at the top of the script, which only matters if you rerun it on a new account.
 
-**Don't rename the form questions, or the three extra column headers.** The script finds columns by their header text.
+**Don't rename the form questions, or the extra column headers.** The script finds columns by their header text.
 
 ## Part 5. GitHub Pages
 
@@ -113,14 +115,27 @@ That publishes the changes.
 
 - **New signatures:** Google Forms emails you each time someone submits (turned on in the form under **Responses → ⋮ → Get email notifications for new responses**; the setup script can't switch this on). The form tells signers their name will appear "after a short review, usually within a day", so try to approve within a day.
 - **Approving:** open the private spreadsheet.
+  - Look at **Check** first. It says **OK** only when all four hold:
+    - the iD passes ORCID's checksum;
+    - the name typed matches the name on the iD's public ORCID record (ignoring case, accents and punctuation);
+    - the record shows an employment, an education entry or a work;
+    - the iD is not already approved in another row.
+  - Otherwise **Check** says why, and the whole row is shaded red.
+  - The script fills in **ORCID name**, **Name matches** and **ORCID shows** from ORCID's public record a few seconds after each response arrives. If ORCID can't be reached, it tries again every hour.
+  - Check is advice only. Nothing is ever approved automatically, and you can still approve a red row, for example someone whose ORCID record is private but whom you know.
+  - "iD already approved in row N" usually means a correction: approve the new row, untick the old one.
   - Tick **Signature approved** to show a signature.
   - Also tick **Suggestion approved** to put that row's suggestion on the bubble board.
-  - Before approving, it's worth clicking the ORCID iD through to orcid.org to check that the name matches.
   - The public list updates within seconds, and the site shows the change the next time someone loads the page.
 - **Merging near-duplicate suggestions:** edit **Map label** so they share one label. For example, give "Episodic future thinking" and "Mental time travel" both the label `Mental Time Travel`.
   - Capitals, spacing and punctuation don't matter.
   - To count a suggestion toward one of your eleven, type that problem's name exactly, for example `Consciousness`.
   - When several suggestions share a label, tapping its circle lists every approved one, each with its suggester's name and texts.
+- **If the form gets flooded:** open the private spreadsheet's **Pause** tab and untick the box in **B1**. One click, and it works in the Sheets app on a phone.
+  - Within a few seconds the form stops accepting responses. Anyone opening it sees "Signing is paused for a short while. Please try again later."
+  - Nothing already submitted changes, and nothing unapproved appears on the site, so there's no rush to clean up.
+  - Tick the box again to reopen.
+  - Google's own switch works too: in the form editor, click **Published** (top right), turn off **Accepting responses**, then click **Save**. The tick box follows whichever you used last.
 - **Removal requests:**
   1. Untick **Signature approved**. The signature leaves the site within seconds.
   2. Delete the row in the private spreadsheet.

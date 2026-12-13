@@ -11,6 +11,10 @@
  *      "Map label" column (prefilled with the signer's short name).
  *   3. A separate PUBLIC spreadsheet holding only approved rows and public
  *      columns. Only this one is viewable by link; the website reads it.
+ *   4. Brigading checks: for each response, the script looks the ORCID iD up
+ *      on ORCID's public record and fills in "ORCID name", "Name matches",
+ *      "ORCID shows" and "Check". Rows that are not OK are shaded red.
+ *      Nothing is ever approved automatically: only you tick the boxes.
  *
  * It then prints the three links the website needs. Running it again does
  * not create anything new; it just prints the links again.
@@ -22,6 +26,9 @@
  *
  * Keep this script project: its triggers do the copying. Deleting it stops
  * updates to the public list.
+ *
+ * Already set up before the checks existed? Choose addChecks and click Run
+ * once (Google asks you to allow connecting to ORCID).
  */
 
 const TITLE = 'Millennium-Problems for Psychology';
@@ -62,12 +69,36 @@ const Q = {
 const COL_SIG = 'Signature approved';
 const COL_SUG = 'Suggestion approved';
 const COL_LABEL = 'Map label';
+const COL_ORCID_NAME = 'ORCID name';
+const COL_MATCH = 'Name matches';
+const COL_SHOWS = 'ORCID shows';
+const COL_CHECK = 'Check';
+const CHECK_COLUMNS = [COL_ORCID_NAME, COL_MATCH, COL_SHOWS, COL_CHECK];
+const CHECK_NOTES = [
+  'Filled in by the script from the public ORCID record of the iD typed in the form.',
+  'Yes, Partly or No: the name typed in the form against the ORCID record, ignoring case, accents and punctuation.',
+  'Whether the public ORCID record lists any employment, education or work. Brand-new empty records are a common sign of fake sign-ups.',
+  'OK only if the iD passes its checksum, the name matches, the record shows an affiliation or a work, and the iD is not '
+    + 'already approved in another row. Otherwise it says why, and the row is shaded red. '
+    + 'This is advice only: nothing is ever approved automatically.',
+];
+const MARK = {
+  badId: '(not looked up: iD fails its checksum)',
+  missing: '(no ORCID record with this iD)',
+  locked: '(ORCID record locked or deactivated)',
+  error: '(ORCID not reached yet: retries hourly)',
+  hidden: '(name not public on ORCID)',
+};
+const ORCID_API = 'https://pub.orcid.org/v3.0/';
+const LOOKUPS_PER_RUN = 300;
 
 // Wording that can be refreshed later with refreshWording().
 const CONFIRMATION = 'Thank you for signing. Your name will appear on the site after a short review, usually within a day.';
 const ORCID_HELP = 'Your ORCID iD is the 16-digit number shown under your name when you sign in at https://orcid.org. '
   + 'No iD yet? Creating one is free and takes about two minutes: https://orcid.org/register. '
   + 'Format: 0000-0000-0000-0000.';
+const PAUSE_TAB = 'Pause';
+const PAUSED_MESSAGE = 'Signing is paused for a short while. Please try again later.';
 const SHORT_NAME_HELP = 'Two to five words. This is what appears on the bubble board.';
 const NOTE_SIG = 'Tick to show this signature on the site.';
 const NOTE_SUG = 'Tick to also show this row\'s suggestion on the bubble board (needs Signature approved too).';
@@ -155,6 +186,7 @@ function setUp() {
   // new form responses still land directly below the last one.
   responses.getRange(2, formCols + 1, responses.getMaxRows() - 1, 2)
     .setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  addCheckColumns_(responses);
 
   // 3. The public spreadsheet.
   const pub = SpreadsheetApp.create(TITLE + ': public data (shown on the website)');
@@ -178,10 +210,13 @@ function setUp() {
   ScriptApp.newTrigger('onResponsesChange').forSpreadsheet(priv.getId()).onChange().create();
   ScriptApp.newTrigger('onNewResponse').forSpreadsheet(priv.getId()).onFormSubmit().create();
   ScriptApp.newTrigger('syncPublic').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('checkPending').timeBased().everyHours(1).create();
+  form.setCustomClosedFormMessage(PAUSED_MESSAGE);
 
   // New forms must be published before they accept responses.
   tryIt_(() => form.setPublished(true));
   form.setAcceptingResponses(true);
+  addPauseControl_(privSs, form);
 
   syncPublic();
   printLinks_();
@@ -211,11 +246,309 @@ function refreshWording() {
   console.log('Form editor: ' + form.getEditUrl());
 }
 
+// ------------------------------------------------- brigading checks ---
+//
+// Advice for the person approving, never a decision: no code in this file
+// writes to the "Signature approved" or "Suggestion approved" columns.
+
+/**
+ * Run once on a sheet set up before the checks existed: adds the four
+ * columns and the red shading, then looks up every row. Google will ask
+ * you to allow the script to connect to an external service (ORCID).
+ */
+function addChecks() {
+  const sheet = responsesSheet_();
+  addCheckColumns_(sheet);
+  if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'checkPending')) {
+    ScriptApp.newTrigger('checkPending').timeBased().everyHours(1).create();
+  }
+  const p = PropertiesService.getScriptProperties();
+  const form = FormApp.openById(p.getProperty('FORM_ID'));
+  tryIt_(() => form.setCustomClosedFormMessage(PAUSED_MESSAGE));
+  addPauseControl_(SpreadsheetApp.openById(p.getProperty('PRIVATE_ID')), form);
+  checkPending();
+  console.log('Checks added. Rows that are not OK are shaded red. To pause the form, untick B1 in the "Pause" tab.');
+}
+
+/** Hourly: looks up rows not looked up yet, or where ORCID could not be reached. */
+function checkPending() {
+  const sheet = responsesSheet_();
+  const values = sheet.getDataRange().getValues();
+  const c = columns_(values[0]);
+  if (c.check < 0) return;
+  const rows = [];
+  values.slice(1).forEach((row, i) => {
+    const id = String(row[c.orcid]).trim();
+    const got = String(row[c.orcidName]).trim();
+    if (id && (got === '' || got === MARK.error)) rows.push(i + 2);
+  });
+  lookUpRows_(sheet, c, rows.slice(0, LOOKUPS_PER_RUN));
+  refreshChecks();
+}
+
+/** Recomputes the Check column for every row from the columns beside it. */
+function refreshChecks() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return;
+  try {
+    const sheet = responsesSheet_();
+    const values = sheet.getDataRange().getValues();
+    const c = columns_(values[0]);
+    if (c.check < 0 || values.length < 2) return;
+    const checks = checkColumn_(values.slice(1).map((row) => ({
+      orcid: row[c.orcid], approved: row[c.sig] === true, orcidName: row[c.orcidName],
+      match: row[c.match], shows: row[c.shows],
+    })));
+    sheet.getRange(2, c.check + 1, checks.length, 1).setValues(checks.map((v) => [v]));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function addCheckColumns_(sheet) {
+  let head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
+  const missing = CHECK_COLUMNS.filter((t) => head.indexOf(t) < 0);
+  if (missing.length) {
+    const last = sheet.getLastColumn();
+    if (sheet.getMaxColumns() < last + missing.length) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(), last + missing.length - sheet.getMaxColumns());
+    }
+    sheet.getRange(1, last + 1, 1, missing.length).setValues([missing]);
+    head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
+  }
+  CHECK_COLUMNS.forEach((title, k) => {
+    const cell = sheet.getRange(1, head.indexOf(title) + 1);
+    cell.setNote(CHECK_NOTES[k]).setBackground('#e3ebf6').setFontColor('#1c1c1c').setFontWeight('bold').setWrap(true);
+  });
+  // Shade every row whose Check is filled in and not OK.
+  const checkCol = columnLetter_(head.indexOf(COL_CHECK) + 1);
+  const whole = sheet.getRange(2, 1, sheet.getMaxRows() - 1, sheet.getMaxColumns());
+  const formula = '=AND($' + checkCol + '2<>"", $' + checkCol + '2<>"OK")';
+  const rules = sheet.getConditionalFormatRules().filter((r) => {
+    const f = r.getBooleanCondition() && r.getBooleanCondition().getCriteriaValues()[0];
+    return f !== formula;
+  });
+  rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formula)
+    .setBackground('#fbe3e1').setRanges([whole]).build());
+  sheet.setConditionalFormatRules(rules);
+}
+
+/** Looks the given sheet rows up on ORCID and fills in the three columns. */
+function lookUpRows_(sheet, c, rowNumbers) {
+  if (!rowNumbers.length) return;
+  const width = sheet.getLastColumn();
+  const rows = rowNumbers.map((n) => sheet.getRange(n, 1, 1, width).getValues()[0]);
+  const todo = [];
+  rows.forEach((row, k) => {
+    const id = orcidId_(row[c.orcid]);
+    if (!id || !orcidChecksumOk_(id)) write_(sheet, c, rowNumbers[k], [MARK.badId, '', '']);
+    else todo.push({ k, id });
+  });
+  for (let i = 0; i < todo.length; i += 20) {
+    const batch = todo.slice(i, i + 20);
+    let responses;
+    try {
+      responses = UrlFetchApp.fetchAll(batch.map((t) => ({
+        url: ORCID_API + t.id + '/record', headers: { Accept: 'application/json' }, muteHttpExceptions: true,
+      })));
+    } catch (err) {
+      batch.forEach((t) => write_(sheet, c, rowNumbers[t.k], [MARK.error, '', '']));
+      continue;
+    }
+    batch.forEach((t, j) => {
+      const code = responses[j].getResponseCode();
+      let json = null;
+      if (code === 200) { try { json = JSON.parse(responses[j].getContentText()); } catch (e) { json = null; } }
+      const typed = rows[t.k][c.name];
+      write_(sheet, c, rowNumbers[t.k], lookupCells_(code, json, typed));
+    });
+  }
+}
+
+function write_(sheet, c, rowNumber, cells) {
+  sheet.getRange(rowNumber, c.orcidName + 1).setValue(asText_(cells[0]));
+  sheet.getRange(rowNumber, c.match + 1).setValue(cells[1]);
+  sheet.getRange(rowNumber, c.shows + 1).setValue(cells[2]);
+}
+
+function columnLetter_(n) {
+  let s = '';
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
+
+// ---- Pure functions (no Google services; tested in tests/checks.test.mjs) ----
+
+/** "0000-0002-1825-0097" from a bare iD or an orcid.org link, else ''. */
+function orcidId_(raw) {
+  const m = String(raw == null ? '' : raw).trim().match(/^(?:https?:\/\/(?:www\.)?orcid\.org\/)?(\d{4})-?(\d{4})-?(\d{4})-?(\d{3}[\dXx])\/?$/);
+  return m ? [m[1], m[2], m[3], m[4].toUpperCase()].join('-') : '';
+}
+
+/** ISO 7064 MOD 11-2, as ORCID uses. */
+function orcidChecksumOk_(id) {
+  const digits = String(id).replace(/-/g, '');
+  if (!/^\d{15}[\dX]$/.test(digits)) return false;
+  let total = 0;
+  for (let i = 0; i < 15; i++) total = (total + Number(digits[i])) * 2;
+  const r = (12 - (total % 11)) % 11;
+  return digits[15] === (r === 10 ? 'X' : String(r));
+}
+
+/** Lower case, no accents or punctuation, single spaces. Works for any script. */
+function normName_(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** The public facts the checks need, from an ORCID v3.0 /record response. */
+function recordFacts_(json) {
+  const person = (json && json.person) || {};
+  const nm = person.name || {};
+  const val = (x) => (x && x.value ? String(x.value).trim() : '');
+  const given = val(nm['given-names']);
+  const family = val(nm['family-name']);
+  const credit = val(nm['credit-name']);
+  const others = ((person['other-names'] || {})['other-name'] || []).map((o) => String(o.content || '').trim()).filter(Boolean);
+  const acts = (json && json['activities-summary']) || {};
+  const count = (section, key) => (((acts[section] || {})[key]) || []).length;
+  return {
+    given, family, credit, others,
+    display: credit || [given, family].filter(Boolean).join(' '),
+    employments: count('employments', 'affiliation-group'),
+    educations: count('educations', 'affiliation-group'),
+    works: count('works', 'group'),
+  };
+}
+
+/** 'Yes', 'Partly' or 'No': the typed name against the record. */
+function nameMatch_(typed, facts) {
+  const t = normName_(typed);
+  if (!t) return 'No';
+  const full = normName_(facts.given + ' ' + facts.family);
+  const variants = [full, normName_(facts.family + ' ' + facts.given), normName_(facts.credit)]
+    .concat(facts.others.map(normName_)).filter(Boolean);
+  if (variants.indexOf(t) >= 0) return 'Yes';
+  const sorted = (x) => x.split(' ').sort().join(' ');
+  if (full && sorted(t) === sorted(full)) return 'Yes';
+  const tokens = t.split(' ');
+  const fam = normName_(facts.family).split(' ').filter(Boolean);
+  const firstGiven = normName_(facts.given).split(' ')[0] || '';
+  const hasFamily = fam.length > 0 && fam.every((f) => tokens.indexOf(f) >= 0);
+  const hasGiven = firstGiven && (tokens.indexOf(firstGiven) >= 0 || tokens.indexOf(firstGiven[0]) >= 0);
+  return hasFamily && hasGiven ? 'Partly' : 'No';
+}
+
+/** "Yes: 2 employments, 6 works" or "No". */
+function showsText_(facts) {
+  const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  const parts = [];
+  if (facts.employments) parts.push(plural(facts.employments, 'employment'));
+  if (facts.educations) parts.push(plural(facts.educations, 'education entry').replace('entrys', 'entries'));
+  if (facts.works) parts.push(plural(facts.works, 'work'));
+  return parts.length ? 'Yes: ' + parts.join(', ') : 'No';
+}
+
+/** The three cells [ORCID name, Name matches, ORCID shows] for one lookup. */
+function lookupCells_(httpCode, json, typedName) {
+  if (httpCode === 404 || httpCode === 410) return [MARK.missing, '', ''];
+  if (httpCode === 409) return [MARK.locked, '', ''];
+  if (httpCode !== 200 || !json) return [MARK.error, '', ''];
+  const facts = recordFacts_(json);
+  if (!facts.given && !facts.family && !facts.credit) return [MARK.hidden, 'No', showsText_(facts)];
+  return [facts.display, nameMatch_(typedName, facts), showsText_(facts)];
+}
+
+/**
+ * The Check column for all rows: "OK" or the reasons it is not.
+ * rows: [{ orcid, approved, orcidName, match, shows }] in sheet order.
+ */
+function checkColumn_(rows) {
+  const approvedAt = {};
+  rows.forEach((r, i) => {
+    const id = orcidId_(r.orcid);
+    if (r.approved && id) (approvedAt[id] = approvedAt[id] || []).push(i + 2);
+  });
+  return rows.map((r, i) => {
+    const raw = String(r.orcid == null ? '' : r.orcid).trim();
+    if (!raw) return '';
+    const id = orcidId_(raw);
+    const name = String(r.orcidName == null ? '' : r.orcidName).trim();
+    const why = [];
+    if (!id || !orcidChecksumOk_(id)) {
+      why.push('iD fails its checksum (typo or made up)');
+    } else if (name === '') {
+      why.push('waiting for the ORCID lookup');
+    } else if (name === MARK.error) {
+      why.push('ORCID not reached yet (retries hourly)');
+    } else if (name === MARK.missing) {
+      why.push('no ORCID record with this iD');
+    } else if (name === MARK.locked) {
+      why.push('ORCID record is locked or deactivated');
+    } else {
+      if (name === MARK.hidden) why.push('ORCID record does not show a name');
+      else if (r.match === 'Partly') why.push('name only partly matches ORCID');
+      else if (r.match !== 'Yes') why.push('name does not match ORCID');
+      if (!String(r.shows).startsWith('Yes')) why.push('ORCID record shows no affiliation or work');
+    }
+    const others = (approvedAt[id] || []).filter((n) => n !== i + 2);
+    if (others.length) why.push('iD already approved in row ' + others.join(', '));
+    return why.length ? why.join('; ') : 'OK';
+  });
+}
+
+// ------------------------------------------------------------ pause ---
+// A tick box in the private spreadsheet's "Pause" tab: untick it and the
+// form stops accepting responses within seconds; tick it to reopen.
+
+function addPauseControl_(ss, form) {
+  let tab = ss.getSheetByName(PAUSE_TAB);
+  if (!tab) tab = ss.insertSheet(PAUSE_TAB);
+  const open = form.isAcceptingResponses();
+  tab.getRange('A1').setValue('Form accepting signatures').setFontWeight('bold');
+  tab.getRange('B1').setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build()).setValue(open);
+  tab.getRange('A3').setValue('Untick the box in B1 to pause the form, for example if it gets flooded. Tick it again to reopen. '
+    + 'It takes a few seconds. Signatures already in are untouched. While paused, anyone opening the form sees: "'
+    + PAUSED_MESSAGE + '"').setWrap(true);
+  tab.setColumnWidth(1, 260);
+  tab.setColumnWidth(3, 420);
+  pauseStatus_(tab, open);
+  PropertiesService.getScriptProperties().setProperty('PAUSE_SEEN', String(open));
+}
+
+/** Applies a change of the tick box to the form; otherwise shows the form's real state. */
+function syncPause_() {
+  const p = PropertiesService.getScriptProperties();
+  const tab = SpreadsheetApp.openById(p.getProperty('PRIVATE_ID')).getSheetByName(PAUSE_TAB);
+  if (!tab) return;
+  const box = tab.getRange('B1').getValue() === true;
+  const form = FormApp.openById(p.getProperty('FORM_ID'));
+  if (String(box) !== p.getProperty('PAUSE_SEEN')) {
+    form.setAcceptingResponses(box);
+    p.setProperty('PAUSE_SEEN', String(box));
+    pauseStatus_(tab, box);
+    return;
+  }
+  const open = form.isAcceptingResponses(); // changed in the form itself?
+  if (open !== box) {
+    tab.getRange('B1').setValue(open);
+    p.setProperty('PAUSE_SEEN', String(open));
+  }
+  pauseStatus_(tab, open);
+}
+
+function pauseStatus_(tab, open) {
+  tab.getRange('C1').setValue(open ? 'Open: people can sign.' : 'PAUSED: the form is not accepting signatures.')
+    .setFontWeight('bold').setFontColor(open ? '#1e6b34' : '#a3261c');
+}
+
 // ---------------------------------------------------------- triggers ---
 
 /** Runs on every edit of the private spreadsheet (ticks, Map labels, deleted rows). */
 function onResponsesChange() {
+  tryIt_(syncPause_);
   syncPublic();
+  refreshChecks(); // ticking a row can change another row's "already approved"
 }
 
 /** Runs when a response arrives: prefill Map label, add the tick boxes. */
@@ -228,6 +561,10 @@ function onNewResponse(e) {
   const shortName = String(sheet.getRange(row, c.shortName + 1).getValue()).trim();
   const label = sheet.getRange(row, c.label + 1);
   if (shortName && String(label.getValue()).trim() === '') label.setValue(asText_(shortName));
+  if (c.check >= 0) {
+    lookUpRows_(sheet, c, [row]);
+    refreshChecks();
+  }
 }
 
 /** Copies approved rows, public columns only, into the public spreadsheet. */
@@ -302,6 +639,9 @@ function columns_(headerRow) {
     name: find(Q.name), affiliation: find(Q.affiliation), field: find(Q.field), orcid: find(Q.orcid),
     backed: find(Q.backed), shortName: find(Q.shortName), description: find(Q.description),
     finishLine: find(Q.finishLine), sig: find(COL_SIG), sug: find(COL_SUG), label: find(COL_LABEL),
+    // Optional: added by addChecks().
+    orcidName: head.indexOf(COL_ORCID_NAME), match: head.indexOf(COL_MATCH),
+    shows: head.indexOf(COL_SHOWS), check: head.indexOf(COL_CHECK),
   };
 }
 
