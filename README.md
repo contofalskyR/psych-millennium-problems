@@ -9,13 +9,28 @@ Live address: **https://contofalskyr.github.io/psych-millennium-problems/**
 
 The site is plain HTML, CSS and JavaScript with no build step. It has no trackers, no ads, no cookies, and loads nothing from other sites except the two public lists from your Google Sheet.
 
-**How it fits together.** Signers fill in a Google Form. Their answers land in a private Google Sheet, where you tick boxes to approve them. Two extra tabs in that sheet copy only the approved rows and only the public columns. You publish just those two tabs as files that anyone can read, and the website reads them.
+**How it fits together.**
+- Signers fill in a Google Form.
+- Their answers land in a **private** spreadsheet, where you tick boxes to approve them.
+- A small script copies only the approved rows, and only the public columns, into a separate **public** spreadsheet. The website reads that one.
 
 ```
-Google Form ──► private Sheet (you approve) ──► 2 public tabs (CSV) ──► website
+Google Form ──► PRIVATE responses sheet (you tick) ──script──► PUBLIC data sheet ──► website
 ```
 
-Until the form link and both CSV links are filled in, the site shows "Signatures open soon," hides the Sign button, and shows your eleven problems at zero. You can therefore publish the site before the form is ready.
+The private spreadsheet is never shared or published. Only the public one can be viewed by link, and it never holds career stage, email, consent or timestamps.
+
+The Google side was set up by `setup/google-setup.gs`, run once on 13 December 2026. Everything is in your Google Drive folder **Millennium-Problems for Psychology**:
+
+| File | What it is |
+|---|---|
+| **Sign: Millennium-Problems for Psychology** | the form (https://forms.gle/fCPdYjp21Vhi5Hkx8) |
+| **…: responses (PRIVATE)** | where you approve, at https://docs.google.com/spreadsheets/d/1ZRdQz3C9v3waEMdtGBtdKvFVye0z8RZGg5_f_R-XX2U/edit |
+| **…: public data (shown on the website)** | filled in by the script. Don't edit it by hand: the script overwrites it. |
+
+The script itself is the Apps Script project **Millennium-Problems setup (keep: updates the public list)**, at https://script.google.com. **Don't delete it.** Its triggers do the copying.
+
+If the form link or either CSV link in `content/site.json` is ever emptied, the site shows "Signatures open soon," hides the Sign button, and shows your eleven problems at zero.
 
 ---
 
@@ -38,152 +53,43 @@ Rules:
 
 If you make a typing mistake, nothing breaks. GitHub refuses to publish, emails you a "Run failed" message saying what's wrong, and the old version stays up.
 
-**Settings** (at the top of the file):
+**Settings** (at the top of the file; already filled in):
 
 | Setting | What to put there |
 |---|---|
 | `ARTICLE_URL` | Your Substack link. "Read the article" stays hidden while this is empty. |
-| `FORM_URL` | The Google Form's share link (Part 1, step 6). |
-| `SIGNATURES_CSV_URL` | The published CSV link of the **Public signatures** tab (Part 4). |
-| `SUGGESTIONS_CSV_URL` | The published CSV link of the **Public suggestions** tab (Part 4). |
+| `FORM_URL` | The Google Form's short link. |
+| `SIGNATURES_CSV_URL` | CSV link of the **Public signatures** tab of the public-data spreadsheet. |
+| `SUGGESTIONS_CSV_URL` | CSV link of the **Public suggestions** tab. |
 | `REMOVAL_EMAIL` | Shown in the privacy note for removal requests. |
 
 ---
 
-## Part 1. Create the Google Form
+## The Google setup (already done)
 
-1. Go to **forms.google.com** and click **Blank form**.
-2. **Title:** `Sign: Millennium-Problems for Psychology`.
-   **Description:**
-   > Sign the proposal for Millennium-style problems in psychology, say which problems you back, and suggest your own. It takes about three minutes and you will need your ORCID iD. After a short review, your name, affiliation, field and ORCID iD are shown publicly, along with the problems you back or suggest. Your career stage and email are never shown.
-3. Add the questions below **in exactly this order**. The Sheet formulas in Part 3 depend on the order.
+`setup/google-setup.gs` created everything described above in one run. For the record, the form has:
+- **Name**, **Affiliation**, **Field** (dropdown), **Career stage** (dropdown, private) and **ORCID iD**. The ORCID question only accepts the 0000-0000-0000-0000 pattern.
+- A required **Consent** box: "Show my name, affiliation, field and ORCID iD publicly as a signatory, along with the problems I back or suggest."
+- An optional checklist of the eleven problems.
+- An optional suggestion section: a two-to-five-word **short name**, a **description**, and **what would count as solving it**.
+- An optional **email**, which is never shown.
 
-   For each question, click **+**, choose the type, and type the text. "Help text" goes in the *Description* line: click the **⋮** at the bottom right of the question and choose **Description**. "Required" is the switch at the bottom right.
+Email collection and sign-in are off.
 
-| # | Question text | Type | Required | Details |
-|---|---|---|---|---|
-| 1 | `Name` | Short answer | Yes | Help text: `As you would like it to appear publicly.` |
-| 2 | `Affiliation` | Short answer | Yes | Help text: `University or organization.` |
-| 3 | `Field` | Dropdown | Yes | Options, one per line: `Cognitive`, `Clinical`, `Developmental`, `Social`, `Personality`, `Behavioral & Cognitive Neuroscience`, `Behavioral Genetics`, `Quantitative & Methods`, `Health`, `Educational`, `Industrial-Organizational`, `Linguistics`, `Philosophy of Mind`, `Computer Science / AI`, `Other` |
-| 4 | `Career stage` | Dropdown | Yes | Help text: `Not shown publicly.` Options: `Undergraduate`, `Graduate student`, `Postdoc`, `Early-career faculty`, `Mid-career or senior faculty`, `Researcher outside academia`, `Clinician`, `Emeritus`, `Other` |
-| 5 | `ORCID iD` | Short answer | Yes | Help text: `Find yours at orcid.org. Format: 0000-0000-0000-0000.` Then see the **ORCID check** below. |
-| 6 | `Consent` | Checkboxes | Yes | One option, exactly: `Show my name, affiliation, field and ORCID iD publicly as a signatory, along with the problems I back or suggest.` |
-| 7 | `Which of these problems would you back?` | Checkboxes | No | The eleven options below, typed **exactly** as they appear on the site. Don't add "Other". |
-| – | *Section:* click the **Add section** icon (two stacked rectangles) on the right-hand toolbar. Title: `Suggest a problem (optional)`. Description: `Leave this blank if you only want to sign.` | | | |
-| 8 | `Short name for your problem` | Short answer | No | Help text: `Two to five words. This is what appears on the word map.` Then see the **word-count check** below. |
-| 9 | `Description` | Paragraph | No | Help text: `What is the problem, in a few sentences?` |
-| 10 | `What would count as solving it?` | Paragraph | No | |
-| 11 | `Email (optional)` | Short answer | No | Help text: `So I can contact you about this initiative or confirm a removal request. Never shown publicly.` **⋮ → Response validation → Text → Email.** |
+In the private spreadsheet, columns A–L are the form answers. You use three extra columns:
+- **M "Signature approved"** and **N "Suggestion approved"** are tick boxes.
+- **O "Map label"** is filled in automatically with the signer's short name, and you can edit it.
 
-   **Question 7, the eleven options**, copied exactly from the site:
-   ```
-   Consciousness
-   Symbol Grounding
-   Conceptual Origins & Modification
-   Language Acquisition
-   Intelligence
-   Memory Storage
-   Mental Disorders
-   Neuropsychological Disorders
-   Psychological Heritability
-   Person vs. Situation
-   Morality
-   ```
-   If you ever rename a problem in `content/site.json`, rename the option in the form too. Old responses keep the old name and will stop counting toward it unless the new name differs only in capitals or punctuation.
+If you ever need the setup links again:
+1. Open the script project.
+2. Choose `setUp` in the toolbar.
+3. Click **Run**.
 
-   **ORCID check (question 5):**
-   1. Click **⋮ → Response validation**.
-   2. Choose **Regular expression → Matches**.
-   3. Paste this:
-      ```
-      ^\s*(https?://(www\.)?orcid\.org/)?\d{4}-\d{4}-\d{4}-\d{3}[\dXx]\s*$
-      ```
-   4. Error text: `Please enter your ORCID iD with dashes, like 0000-0002-1825-0097.`
+It doesn't create anything twice; it only prints the links again. To set everything up from scratch (for example under another Google account), follow the instructions at the top of `setup/google-setup.gs`.
 
-   This catches typos early, and the dashes stop Google Sheets from turning the iD into a number. The website checks the iD again, including its check digit.
+**If you rename one of the eleven problems** in `content/site.json`, rename the matching checkbox option in the form too. Do the same in `PROBLEMS` at the top of the script, which only matters if you rerun it on a new account.
 
-   **Word-count check (question 8):**
-   1. Click **⋮ → Response validation**.
-   2. Choose **Regular expression → Matches**.
-   3. Paste this:
-      ```
-      ^\s*\S+(\s+\S+){1,4}\s*$
-      ```
-   4. Error text: `Please use two to five words.`
-
-4. Click the **Settings** tab and check these:
-   - **Responses → Collect email addresses:** *Do not collect*. Signers give their email in question 11 only if they choose to.
-   - **Responses → Limit to 1 response:** *off*. Turning it on would force signers to log into Google. Duplicates are handled by the site: each ORCID iD counts once, and the latest entry wins.
-   - **Presentation → Confirmation message:** `Thank you. Your signature will appear on the site after a short review.`
-5. Click the **Responses** tab, then **Link to Sheets → Create a new spreadsheet**. This creates the private Sheet.
-6. Click **Send**, then the link icon (🔗), tick **Shorten URL**, and copy the link. Paste it into `FORM_URL` in `content/site.json`. Do this after Part 4, so everything opens at once.
-
-## Part 2. Add the approval boxes and the Map label column
-
-Open the Sheet from Part 1. Its first tab is called **Form Responses 1**. Columns A to L hold the form answers, in this order:
-
-> A Timestamp · B Name · C Affiliation · D Field · E Career stage · F ORCID iD · G Consent · H Which of these problems would you back? · I Short name for your problem · J Description · K What would count as solving it? · L Email (optional)
-
-Add three columns of your own to the right:
-
-1. Type these headers in row 1:
-   - **M1:** `Signature approved`
-   - **N1:** `Suggestion approved`
-   - **O1:** `Map label`
-2. Click the column letter **M**, then go to **Insert → Checkbox**. Do the same for column **N**.
-   - Click cell M1 and press Delete, so the header stays text. Do the same for N1.
-   - If a new response ever arrives without a box, select the column again and choose **Insert → Checkbox**.
-3. Leave column **O** empty for now.
-
-**How you use them:**
-- **Tick M** to approve a signature. Only ticked rows appear on the site.
-- **Tick N** to approve a row's suggestion as well. A suggestion appears only if **both** M and N are ticked.
-- **Map label (O)** controls what a suggestion is called on the word map.
-  - While O is empty, the map uses the signer's own short name (column I).
-  - To make near-duplicate suggestions count together, type the same label in O for each of them. For example, "Episodic future thinking" and "Mental time travel" could both become `Mental Time Travel`.
-  - Capitals, spacing and punctuation don't matter: "mental time-travel" and "Mental Time Travel" already count together.
-  - To fold a suggestion into one of your eleven, type that problem's exact name, for example `Consciousness`.
-- When several suggestions share one label, the map shows the description and "what would count as solving it" from the **earliest** approved one.
-
-> **Why column O starts empty.** Google Sheets can't prefill a column that you can also freely edit without a script, and a script brings Google's "unverified app" warnings. An empty O means "use the signer's short name", which has the same effect.
-
-Don't add questions to the form later without checking here first: Google inserts new question columns, which can shift your three columns to the right.
-
-## Part 3. Create the two public tabs
-
-These tabs hold formulas that copy only approved rows and only public columns. Career stage, email, consent and timestamps never reach them.
-
-1. Click **+** at the bottom left to add a tab. Double-click its name and call it `Public signatures`.
-2. Click cell **A1** and paste this formula, then press Enter:
-   ```
-   =QUERY('Form Responses 1'!A1:O, "select B, C, D, F, H where M = true label B 'Name', C 'Affiliation', D 'Field', F 'ORCID iD', H 'Problems backed'", 1)
-   ```
-3. Add another tab called `Public suggestions`. In **A1** paste:
-   ```
-   =ARRAYFORMULA(QUERY({'Form Responses 1'!F1:F, IF('Form Responses 1'!O1:O="", 'Form Responses 1'!I1:I, 'Form Responses 1'!O1:O), 'Form Responses 1'!J1:J, 'Form Responses 1'!K1:K, 'Form Responses 1'!M1:M, 'Form Responses 1'!N1:N}, "select Col1, Col2, Col3, Col4 where Col5 = true and Col6 = true and Col2 is not null and Col2 <> '' label Col1 'ORCID iD', Col2 'Map label', Col3 'Description', Col4 'What would count as solving it'", 1))
-   ```
-4. Check the result. Each tab should show one header row and nothing else until you tick a box. If you see **#N/A**, there's no data yet, which is fine.
-   - Test it: submit the form once yourself, tick M and N on your row, and watch your row appear in both tabs.
-   - Then untick the boxes, or delete the row, as you prefer.
-
-**If a formula shows "Formula parse error":** your Sheet may use a European number format. Go to **File → Settings → Locale**, choose **Canada** or **United States**, and click **Save settings**.
-
-Don't rename these tabs or the **Form Responses 1** tab. The formulas and the site rely on these names and on the header names the formulas create.
-
-## Part 4. Publish the two public tabs (and only those)
-
-1. In the Sheet, go to **File → Share → Publish to web**.
-2. In the first dropdown, choose **Public signatures**. **Not** "Entire document": that would publish the private responses.
-3. In the second dropdown, choose **Comma-separated values (.csv)**.
-4. Click **Publish**, then **OK**. Copy the link and paste it into `SIGNATURES_CSV_URL` in `content/site.json`.
-5. Repeat for **Public suggestions** and paste its link into `SUGGESTIONS_CSV_URL`. The two links must be different.
-6. Open **Published content and settings** at the bottom of the same window and check that **Automatically republish when changes are made** is ticked.
-
-The Sheet's own **Share** button should stay **Restricted**. Publishing two tabs doesn't share the spreadsheet.
-
-Google refreshes published tabs within about five minutes, so a newly ticked or unticked row takes up to five minutes to show on the site.
-
-Now put `FORM_URL`, `SIGNATURES_CSV_URL` and `SUGGESTIONS_CSV_URL` into `content/site.json` and commit. The Sign button appears and the response page starts showing signatures.
+**Don't rename the form questions, or the three extra column headers.** The script finds columns by their header text.
 
 ## Part 5. GitHub Pages
 
@@ -205,14 +111,23 @@ That publishes the changes.
 
 ## Day to day
 
-- **Approving:** open the Sheet and tick **Signature approved**, and **Suggestion approved** if there's a suggestion you want on the map. Before approving, it's worth clicking through to orcid.org to check that the name matches.
+- **Approving:** open the private spreadsheet.
+  - Tick **Signature approved** to show a signature.
+  - Also tick **Suggestion approved** to put that row's suggestion on the word map.
+  - Before approving, it's worth clicking the ORCID iD through to orcid.org to check that the name matches.
+  - The public list updates within seconds, and the site shows the change the next time someone loads the page.
+- **Merging near-duplicate suggestions:** edit **Map label** so they share one label. For example, give "Episodic future thinking" and "Mental time travel" both the label `Mental Time Travel`.
+  - Capitals, spacing and punctuation don't matter.
+  - To count a suggestion toward one of your eleven, type that problem's name exactly, for example `Consciousness`.
+  - When several suggestions share a label, the map shows the description from the earliest approved one.
 - **Removal requests:**
-  1. Untick **Signature approved**. The signature leaves the site within about five minutes.
-  2. Delete the row in **Form Responses 1**.
-  3. In the Form, open **Responses → Individual**, find the response and click the bin icon. The Form keeps its own copy separate from the Sheet.
+  1. Untick **Signature approved**. The signature leaves the site within seconds.
+  2. Delete the row in the private spreadsheet.
+  3. In the form, open **Responses → Individual**, find the response and click the bin icon. The form keeps its own copy.
   4. Reply to confirm.
 - **Corrections:** a signer can simply submit again with the same ORCID iD. Approve the new row; the site shows the latest approved row and still counts them once.
 - **Rows with an invalid ORCID iD** are left off the site even if approved. The form's check makes these rare.
+- **If something stops updating:** Google emails you if the script fails. The script also re-copies everything once an hour.
 
 ## Changing the title or subtitle
 
@@ -259,6 +174,8 @@ tests/                      node --test: orcid, tally (counting), content checks
 - Labels match ignoring case, accents, spacing and punctuation.
 - The article's problems always appear, even at zero.
 - An entry's font size grows with the square root of its count, so its area follows the count.
+
+`setup/google-setup.gs` creates the form and both spreadsheets and installs the triggers: `onChange` → `syncPublic`, `onFormSubmit` → prefill Map label and add tick boxes, and an hourly `syncPublic`. It writes every value with a leading apostrophe, so nothing is ever read as a formula, number or date.
 
 A Content-Security-Policy allows scripts, styles and images only from this site, and network requests only to Google's CSV hosts. All text from the Sheet is inserted as text, never as HTML.
 

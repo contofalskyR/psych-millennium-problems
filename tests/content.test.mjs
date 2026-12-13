@@ -52,8 +52,8 @@ test('settings look like the right kind of link', () => {
   check('ARTICLE_URL', /^https:\/\/\S+$/, 'must start with https://');
   check('FORM_URL', /^https:\/\/(docs\.google\.com\/forms\/|forms\.gle\/)\S+$/, 'use the Google Form share link (https://forms.gle/… or https://docs.google.com/forms/…)');
   for (const key of ['SIGNATURES_CSV_URL', 'SUGGESTIONS_CSV_URL']) {
-    check(key, /^https:\/\/docs\.google\.com\/spreadsheets\/d\/e\/\S+output=csv/,
-      'use the "Publish to web" link with "Comma-separated values (.csv)" chosen; it contains /d/e/ and output=csv');
+    check(key, /^https:\/\/docs\.google\.com\/spreadsheets\/d\/(e\/\S+output=csv|[\w-]+\/export\?format=csv&gid=\d+$)/,
+      'use the CSV link printed by the setup script (…/export?format=csv&gid=…) or a "Publish to web" CSV link');
   }
   if (filled(s.SIGNATURES_CSV_URL) && filled(s.SUGGESTIONS_CSV_URL)) {
     assert.notEqual(s.SIGNATURES_CSV_URL.trim(), s.SUGGESTIONS_CSV_URL.trim(), 'the two CSV links are the same; each public tab has its own link');

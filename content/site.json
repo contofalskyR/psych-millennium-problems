@@ -3,11 +3,11 @@
 
   "settings": {
     "ARTICLE_URL": "",
-    "FORM_URL": "",
-    "SIGNATURES_CSV_URL": "",
-    "SUGGESTIONS_CSV_URL": "",
+    "FORM_URL": "https://forms.gle/fCPdYjp21Vhi5Hkx8",
+    "SIGNATURES_CSV_URL": "https://docs.google.com/spreadsheets/d/1j6o6WdgjYGaXSdXLQxDotaWWYdeWQs0-cgbxem9L1yk/export?format=csv&gid=0",
+    "SUGGESTIONS_CSV_URL": "https://docs.google.com/spreadsheets/d/1j6o6WdgjYGaXSdXLQxDotaWWYdeWQs0-cgbxem9L1yk/export?format=csv&gid=1565721404",
     "REMOVAL_EMAIL": "robert.contofalsky@gmail.com",
-    "_notes": "ARTICLE_URL: your Substack link; the 'Read the article' link stays hidden while it is empty. FORM_URL: the Google Form's share link. SIGNATURES_CSV_URL and SUGGESTIONS_CSV_URL: the 'Publish to web' CSV links of the two public tabs. Until FORM_URL and both CSV links are filled in, the site hides the Sign button, says 'Signatures open soon' and shows the eleven problems at zero. REMOVAL_EMAIL: shown in the privacy note."
+    "_notes": "ARTICLE_URL: your Substack link; the 'Read the article' link stays hidden while it is empty. FORM_URL: the Google Form's share link. SIGNATURES_CSV_URL and SUGGESTIONS_CSV_URL: the CSV links of the two tabs of the public-data spreadsheet, as printed by setup/google-setup.gs. Until FORM_URL and both CSV links are filled in, the site hides the Sign button, says 'Signatures open soon' and shows the eleven problems at zero. REMOVAL_EMAIL: shown in the privacy note."
   },
 
   "site": {
