@@ -3,7 +3,7 @@
 A two-page companion to the Substack article.
 
 - **The proposal** (`index.html`): title, summary, the three requirements, the eleven problems, and a "Sign or suggest a problem" button.
-- **The response** (`response.html`): how many have signed, a word map of which problems signatories back or suggest, the same information as a ranked list, and a searchable list of signatories.
+- **The response** (`response.html`): how many have signed, a bubble board of which problems signatories back or suggest (the 20 most-backed, with a "Show all" switch), the same information as a ranked list, and a searchable list of signatories.
 
 Live address: **https://contofalskyr.github.io/psych-millennium-problems/**
 
@@ -113,7 +113,7 @@ That publishes the changes.
 
 - **Approving:** open the private spreadsheet.
   - Tick **Signature approved** to show a signature.
-  - Also tick **Suggestion approved** to put that row's suggestion on the word map.
+  - Also tick **Suggestion approved** to put that row's suggestion on the bubble board.
   - Before approving, it's worth clicking the ORCID iD through to orcid.org to check that the name matches.
   - The public list updates within seconds, and the site shows the change the next time someone loads the page.
 - **Merging near-duplicate suggestions:** edit **Map label** so they share one label. For example, give "Episodic future thinking" and "Mental time travel" both the label `Mental Time Travel`.
@@ -158,12 +158,13 @@ index.html, response.html   the two pages (static head + preview tags)
 content/site.json           all text and settings
 assets/js/orcid.js          ORCID iD format + ISO 7064 MOD 11-2 checksum
 assets/js/csv.js            RFC 4180 CSV reader
-assets/js/tally.js          dedupe by iD, word-map counts, sizes, list filters (pure)
+assets/js/tally.js          dedupe by iD, board counts, top-20 cut, votes, list filters (pure)
+assets/js/bubbles.js        bubble sizes, layout, label fitting (pure, no library)
 assets/js/common.js         loads site.json, Sign button / article link / privacy note
 assets/js/proposal.js       page 1
 assets/js/response.js       page 2
 assets/css/site.css         mobile-first, WCAG AA colours (ratios in comments)
-tests/                      node --test: orcid, tally (counting), content checks
+tests/                      node --test: orcid, tally (counting, top 20, votes), bubbles, content
 .github/workflows/deploy.yml  test, then publish the files unchanged
 ```
 
@@ -173,7 +174,10 @@ tests/                      node --test: orcid, tally (counting), content checks
 - A suggestion counts only if its iD is on the signatory list.
 - Labels match ignoring case, accents, spacing and punctuation.
 - The article's problems always appear, even at zero.
-- An entry's font size grows with the square root of its count, so its area follows the count.
+- A circle's area is a small base plus an amount proportional to its count.
+  - On a crowded phone board, the size range narrows (still proportional) rather than the board outgrowing the screen.
+  - Every circle is at least 44px across.
+  - The layout is a deterministic relaxation, tested for no overlaps and for staying inside the board.
 
 `setup/google-setup.gs` creates the form and both spreadsheets and installs the triggers: `onChange` → `syncPublic`, `onFormSubmit` → prefill Map label and add tick boxes, and an hourly `syncPublic`. It writes every value with a leading apostrophe, so nothing is ever read as a formula, number or date.
 

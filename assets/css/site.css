@@ -131,41 +131,71 @@ ol.requirements, ol.problems { padding-left: 1.75rem; }
 .count-number { font-family: var(--serif); font-size: 2.25rem; color: var(--text); margin-right: 0.15rem; }
 .error { border-left: 4px solid var(--focus); padding-left: 0.75rem; }
 
-/* ---- Response: word map ---- */
-.legend { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+/* ---- Response: bubble board ---- */
+.legend { list-style: none; padding: 0; margin: 0 0 0.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
 .legend li { display: flex; align-items: center; gap: 0.4rem; }
-.swatch { display: inline-block; width: 1.1rem; height: 1.1rem; border-radius: 3px; }
+.swatch { display: inline-block; width: 1.1rem; height: 1.1rem; border-radius: 50%; }
 .swatch-proposed { background: var(--proposed-bg); }
 .swatch-suggested { background: var(--suggested-bg); border: 2px dashed var(--suggested-edge); }
 
-.word-map {
-  display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
-  gap: 0.5rem 0.6rem;
-  padding: 1.25rem 0.75rem;
-  background: var(--surface);
-  border-radius: 6px;
+.board-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.board-note { font-family: var(--sans); font-size: 0.9rem; color: var(--muted); margin: 0.25rem 0; }
+.board-note:empty { display: none; }
+
+.switch {
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  min-height: 44px; padding: 0 0.25rem;
+  background: none; border: 0; color: var(--text);
+  font-family: var(--sans); font-size: 0.95rem; font-weight: 600; cursor: pointer;
 }
-.map-entry {
+.switch-track {
+  position: relative; display: inline-block; width: 2.6rem; height: 1.5rem; flex: none;
+  border-radius: 999px; border: 2px solid var(--muted); background: var(--bg);
+  transition: background 150ms;
+}
+.switch-thumb {
+  position: absolute; top: 2px; left: 2px; width: calc(1.5rem - 8px); height: calc(1.5rem - 8px);
+  border-radius: 50%; background: var(--muted); transition: transform 150ms;
+}
+.switch[aria-checked="true"] .switch-track { background: var(--accent); border-color: var(--accent); }
+.switch[aria-checked="true"] .switch-thumb { background: var(--accent-text); transform: translateX(1.1rem); }
+
+.board-wrap { position: relative; margin: 0.5rem 0 1rem; }
+.board {
+  position: relative; width: 100%; min-height: 300px;
+  background: var(--surface); border-radius: 8px;
   font-family: var(--serif);
-  /* Phones get a gentler size range so long names still fit. */
-  font-size: max(1rem, calc(var(--size, 1rem) * 0.8));
-  line-height: 1.15;
-  font-weight: 600;
-  min-height: 44px;
-  max-width: 100%;
-  padding: 0.25em 0.6em;
-  border-radius: 0.35em;
-  border: 2px solid transparent;
-  cursor: pointer;
-  text-align: center;
-  overflow-wrap: anywhere;
 }
-.map-proposed { background: var(--proposed-bg); color: var(--proposed-text); }
-/* Suggestions also differ by a dashed edge, so colour is never the only cue. */
-.map-suggested { background: var(--suggested-bg); color: var(--suggested-text); border: 2px dashed var(--suggested-edge); }
-.map-entry:hover { text-decoration: underline; }
-.map-entry[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 2px; }
-.map-entry:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.bubble {
+  position: absolute; left: 0; top: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0; margin: 0; border-radius: 50%;
+  border: 2px solid transparent;
+  font-family: inherit; font-weight: 600; line-height: 1.15; text-align: center;
+  cursor: pointer; overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  /* Settling: a slight overshoot, like a note pressed onto a board. */
+  transition: transform 700ms cubic-bezier(0.22, 1.25, 0.36, 1), opacity 350ms ease-out,
+    width 500ms ease, height 500ms ease;
+}
+.bubble-line { display: block; max-width: 100%; white-space: nowrap; }
+.bubble-proposed { background: var(--proposed-bg); color: var(--proposed-text); }
+/* Suggestions also have a dashed edge, so colour is never the only cue. */
+.bubble-suggested { background: var(--suggested-bg); color: var(--suggested-text); border: 2px dashed var(--suggested-edge); }
+.bubble:hover .bubble-line { text-decoration: underline; }
+.bubble[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 2px; }
+.bubble:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+.board-tip {
+  position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none;
+  max-width: 16rem; padding: 0.3rem 0.55rem; border-radius: 4px;
+  background: var(--text); color: var(--bg);
+  font-family: var(--sans); font-size: 0.85rem; line-height: 1.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble, .switch-track, .switch-thumb { transition: none !important; }
+}
 
 .map-detail {
   border-left: 4px solid var(--accent);
@@ -211,8 +241,6 @@ ol.requirements, ol.problems { padding-left: 1.75rem; }
   h1 { font-size: 2.5rem; }
   .site-header .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 2rem; }
   .filters { grid-template-columns: 1fr 1fr; }
-  .word-map { padding: 2rem 1.5rem; gap: 0.6rem 0.8rem; }
-  .map-entry { font-size: var(--size, 1rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {

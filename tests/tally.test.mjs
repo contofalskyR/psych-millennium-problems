@@ -1,4 +1,4 @@
-// Tests for the counting behind the word map and the signatory list.
+// Tests for the counting behind the bubble board and the signatory list.
 // Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { parseCsv } from '../assets/js/csv.js';
 import { orcidChecksum } from '../assets/js/orcid.js';
 import {
   isOpen, labelKey, parseBacked, parseSignatures, parseSuggestions, buildMap,
-  entrySize, centreOut, familyNameKey, sortSignatories, filterSignatories, fieldsOf,
+  topEntries, toggleVote, hasVoted, BOARD_LIMIT, familyNameKey, sortSignatories, filterSignatories, fieldsOf,
 } from '../assets/js/tally.js';
 
 // A fixed copy of the eleven problems, so these tests keep passing if you
@@ -170,24 +170,90 @@ test('all eleven article problems stay on the map, ranked by count then name', (
   assert.equal(countOf(map, 'Memory Storage'), 1);
 });
 
-test('entry size grows with the count, within bounds', () => {
-  assert.equal(entrySize(0, 10), 1);
-  assert.equal(entrySize(0, 0), 1);
-  assert.equal(entrySize(10, 10), 2.6);
-  assert.equal(entrySize(99, 10), 2.6);
-  let last = 0;
-  for (let n = 0; n <= 10; n++) {
-    const s = entrySize(n, 10);
-    assert.ok(s >= last, `size(${n})`);
-    last = s;
+// ------------------------------------------------------ top-20 cut ---
+
+/** n suggested problems from n different signers, with counts n-1, n-2, … 0. */
+function manyProblems(n) {
+  const signatories = []; const suggestions = [];
+  for (let i = 0; i < n; i++) {
+    signatories.push({ name: `S${i}`, affiliation: '', field: '', orcid: id(100 + i), backed: [] });
   }
-  // Area, not height, follows the count: a quarter of the count is half the extra size.
-  assert.equal(entrySize(25, 100), 1.8);
+  for (let p = 0; p < n; p++) {
+    // Problem p is suggested by signers 0 … (n-1-p): counts fall as p rises.
+    for (let s = 0; s < n - p; s++) {
+      suggestions.push({ orcid: id(100 + s), label: `Problem ${String(p).padStart(2, '0')}`, key: labelKey(`Problem ${String(p).padStart(2, '0')}`), description: '', finishLine: '' });
+    }
+  }
+  return buildMap(PROBLEMS, signatories, suggestions);
+}
+
+test('the board shows the 20 most-backed problems', () => {
+  const ranked = manyProblems(60);
+  assert.equal(ranked.length, 71, '60 suggested + 11 from the article');
+  const board = topEntries(ranked);
+  assert.equal(BOARD_LIMIT, 20);
+  assert.equal(board.length, 20);
+  const cutoff = board[board.length - 1].count;
+  assert.ok(ranked.slice(20).every((e) => e.count <= cutoff), 'nothing left out has a higher count');
+  assert.deepEqual(board.map((e) => e.label).slice(0, 3), ['Problem 00', 'Problem 01', 'Problem 02']);
 });
 
-test('the map puts the largest entry in the middle', () => {
-  assert.deepEqual(centreOut(['a', 'b', 'c', 'd', 'e']), ['d', 'b', 'a', 'c', 'e']);
-  assert.deepEqual(centreOut([]), []);
+test('ties at the cut are broken by name, so the board is stable', () => {
+  const tied = buildMap(PROBLEMS, [], []); // eleven problems, all at zero
+  assert.deepEqual(topEntries(tied, 3).map((e) => e.label), ['Conceptual Origins & Modification', 'Consciousness', 'Intelligence']);
+});
+
+test('fewer than 20 problems: the board shows them all; the ranked list is never cut', () => {
+  const few = buildMap(PROBLEMS, [], []);
+  assert.equal(topEntries(few).length, 11);
+  const ranked = manyProblems(30);
+  assert.equal(ranked.length, 41, 'the ranked list keeps every problem');
+  assert.equal(topEntries(ranked, 0).length, 0);
+});
+
+// --------------------------------------------------- one vote per iD ---
+
+test('"Back this": one vote per ORCID iD per problem, and it can be undone', () => {
+  let votes = [];
+  votes = toggleVote(votes, A, 'morality');
+  assert.equal(hasVoted(votes, A, 'morality'), true);
+  assert.equal(countOf(buildMap(PROBLEMS, [], [], votes), 'Morality'), 1);
+
+  // The same person voting again undoes the vote.
+  votes = toggleVote(votes, A, 'morality');
+  assert.equal(hasVoted(votes, A, 'morality'), false);
+  assert.equal(countOf(buildMap(PROBLEMS, [], [], votes), 'Morality'), 0);
+
+  // The same iD written differently is still the same person.
+  votes = toggleVote(votes, A, 'morality');
+  votes = toggleVote(votes, `https://orcid.org/${A}`, 'morality');
+  assert.equal(votes.length, 0);
+});
+
+test('duplicate votes from one iD count once; different iDs each count', () => {
+  const votes = [{ orcid: A, key: 'morality' }, { orcid: A, key: 'morality' }, { orcid: B, key: 'morality' }];
+  assert.equal(countOf(buildMap(PROBLEMS, [], [], votes), 'Morality'), 2);
+});
+
+test('a vote, a form tick and a suggestion from the same iD count once', () => {
+  const signatories = [{ name: 'A', affiliation: '', field: '', orcid: A, backed: ['morality'] }];
+  const suggestions = [{ orcid: A, label: 'Morality', key: 'morality', description: '', finishLine: '' }];
+  const votes = [{ orcid: A, key: 'morality' }];
+  assert.equal(countOf(buildMap(PROBLEMS, signatories, suggestions, votes), 'Morality'), 1);
+});
+
+test('votes with an invalid iD or an unknown problem change nothing', () => {
+  assert.deepEqual(toggleVote([], '0000-0002-1825-0098', 'morality'), []);
+  assert.deepEqual(toggleVote([], A, ''), []);
+  const map = buildMap(PROBLEMS, [], [], [{ orcid: A, key: 'no such problem' }, { orcid: 'junk', key: 'morality' }]);
+  assert.ok(map.every((e) => e.count === 0));
+});
+
+test('a vote moves a problem up the ranking straight away', () => {
+  const before = buildMap(PROBLEMS, [], []);
+  assert.notEqual(before[0].label, 'Symbol Grounding');
+  const after = buildMap(PROBLEMS, [], [], toggleVote([], A, 'symbol grounding'));
+  assert.equal(after[0].label, 'Symbol Grounding');
 });
 
 // --------------------------------------------------------- the list ---

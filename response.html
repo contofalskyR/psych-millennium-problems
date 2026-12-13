@@ -59,7 +59,17 @@
           <li><span class="swatch swatch-proposed" aria-hidden="true"></span> <span id="legend-proposed"></span></li>
           <li><span class="swatch swatch-suggested" aria-hidden="true"></span> <span id="legend-suggested"></span></li>
         </ul>
-        <div id="map" class="word-map" role="group" aria-labelledby="map-h"></div>
+        <div class="board-controls">
+          <p id="board-note" class="board-note"></p>
+          <button type="button" id="show-all" class="switch" role="switch" aria-checked="false" hidden>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span id="show-all-label">Show all problems</span>
+          </button>
+        </div>
+        <div class="board-wrap">
+          <div id="board" class="board" role="group" aria-labelledby="map-h" aria-describedby="map-intro board-note"></div>
+          <div id="board-tip" class="board-tip" aria-hidden="true" hidden></div>
+        </div>
         <div id="map-detail" class="map-detail" aria-live="polite"></div>
 
         <h3 id="ranked-h" class="ranked-heading">Ranked list</h3>

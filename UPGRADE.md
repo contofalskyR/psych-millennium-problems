@@ -4,7 +4,7 @@
 
 ## What stays the same
 
-- `content/site.json`, both pages, the design and the word map.
+- `content/site.json`, both pages, the design and the bubble board.
 - The counting in `assets/js/tally.js`. Today `response.js` turns two CSVs into `signatories` and `suggestions` and passes them to `buildMap()`. After the upgrade, an API returns those same two lists, so the counting code and its tests don't change:
   ```
   GET /api/response  →  {
@@ -13,6 +13,19 @@
   }
   ```
 - In `response.js`, `loadData()` becomes a single `fetch('/api/response')`.
+
+## "Back this" on the bubble board
+
+The vote logic is already written and tested: `toggleVote()` and `hasVoted()` in `assets/js/tally.js`, and `buildMap(..., votes)` (see `tests/tally.test.mjs`). The rule is one vote per ORCID iD per problem, and voting again undoes it.
+
+The button stays hidden while `state.session` in `assets/js/response.js` is `null`, which is always the case on the static site. To switch it on:
+
+1. Have `GET /api/response` also return `votes: [{ orcid, key }]`. Put them in `state.votes`.
+2. Set `state.session = { orcid }` from `GET /api/session` when someone is signed in.
+3. Set `state.onVote = (key, on) => fetch('/api/votes', { method: on ? 'POST' : 'DELETE', … })`.
+   - The circle already updates in the page immediately.
+   - The server must enforce the same rule with `PRIMARY KEY (orcid, problem_key)` in a `votes` table.
+   - The server must take the iD from the session cookie, never from the request body.
 
 ## 1. Hosting: Vercel + Postgres
 
@@ -64,6 +77,8 @@ signatures (
 );
 backed      (orcid references signatures on delete cascade, problem_key text,
              primary key (orcid, problem_key));
+votes       (orcid text, problem_key text, created_at timestamptz,
+             primary key (orcid, problem_key));   -- "Back this", one per iD per problem
 suggestions (id serial primary key, orcid references signatures on delete cascade,
              short_name text, map_label text null, description text, finish_line text,
              approved boolean not null default false, created_at timestamptz);

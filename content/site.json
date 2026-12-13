@@ -126,14 +126,19 @@
     "noSignatures": "No signatures yet.",
 
     "mapHeading": "Where signatories overlap",
-    "mapIntro": "Each entry is a problem. The more signatories backed or suggested it, the larger it is. Select an entry to see its count and description.",
+    "mapIntro": "Each circle is a problem. Its area grows with the number of signatories who backed or suggested it. Select a circle to see its count and description.",
+    "boardNoteTop": "Showing the {shown} most-backed of {total} problems. The ranked list below includes all of them.",
+    "boardNoteAll": "Showing all {total} problems.",
+    "showAll": "Show all {total} problems",
+    "backThis": "Back this",
+    "undoBack": "You back this · Undo",
     "legendProposed": "Proposed in the article",
     "legendSuggested": "Suggested by signatories",
-    "detailPrompt": "Select a problem above to see its count and description.",
+    "detailPrompt": "Select a circle above to see its count and description.",
     "finishLineLabel": "What the suggester thinks would count as solving it:",
 
     "rankedHeading": "Ranked list",
-    "rankedIntro": "The same information as the map, from most to least backed.",
+    "rankedIntro": "Every problem, from most to least backed: the same information as the board, in full.",
 
     "listHeading": "Signatories",
     "listIntro": "Each ORCID iD is checked for the right format and check digit and linked to orcid.org. The site cannot confirm that an iD belongs to the person who entered it, so each is labelled “self-reported ORCID iD.”",

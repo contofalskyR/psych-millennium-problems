@@ -1,17 +1,17 @@
 // Turns the two public CSV tabs into what the response page shows: the
-// signatory list and the counts behind the word map. Pure functions, used by
+// signatory list and the counts behind the bubble board. Pure functions, used by
 // the browser and by the tests (tests/tally.test.mjs).
 //
 // Counting rules
 // - A signature counts only if its ORCID iD passes the format and checksum
 //   check. (The Sheet's formula already keeps only approved rows.)
 // - Each iD counts once. If someone signed twice, their latest row is used.
-// - A map entry's count is the number of distinct iDs that backed it or
+// - An entry's count is the number of distinct iDs that backed it or
 //   suggested it. Someone who did both counts once.
 // - A suggestion counts only if its signer is on the signatory list.
 // - Labels match ignoring case, spacing, accents and punctuation, so a
 //   suggestion labelled "consciousness" adds to the article's Consciousness.
-// - The article's problems are always on the map, even at zero.
+// - The article's problems are always counted, even at zero.
 
 import { validateOrcid } from './orcid.js';
 
@@ -117,11 +117,15 @@ export function parseSuggestions(rows) {
 }
 
 /**
- * The word map's entries, ranked: most supporters first, then by name.
+ * The board's entries, ranked: most supporters first, then by name.
  * Each: { key, label, kind: 'proposed'|'suggested', count, description,
  *         origin, finishLine }.
+ *
+ * `votes` ({ orcid, key } pairs) are the "Back this" votes of signed-in
+ * people once ORCID sign-in exists; the static site passes none. A vote,
+ * a form tick and a suggestion from the same iD count once together.
  */
-export function buildMap(problems, signatories, suggestions) {
+export function buildMap(problems, signatories, suggestions, votes = []) {
   const entries = new Map();
   for (const p of problems) {
     const key = labelKey(p.title);
@@ -149,26 +153,35 @@ export function buildMap(problems, signatories, suggestions) {
     }
     e.supporters.add(g.orcid);
   }
+  for (const v of votes) {
+    const id = validateOrcid(v?.orcid).id;
+    if (id) entries.get(v.key)?.supporters.add(id);
+  }
   return [...entries.values()]
     .map(({ supporters, ...e }) => ({ ...e, count: supporters.size }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'en'));
 }
 
-/**
- * Font size (in rem) for an entry. Area grows with the count, so the size
- * follows the square root. Zero gets the minimum.
- */
-export function entrySize(count, maxCount, min = 1, max = 2.6) {
-  if (!(maxCount > 0) || !(count > 0)) return min;
-  const r = Math.sqrt(Math.min(count, maxCount) / maxCount);
-  return Math.round((min + (max - min) * r) * 100) / 100;
+/** The board shows the `n` most-backed entries (ties broken by name, as ranked). */
+export const BOARD_LIMIT = 20;
+export function topEntries(ranked, n = BOARD_LIMIT) {
+  return ranked.slice(0, Math.max(0, n));
 }
 
-/** Ranked entries -> display order with the largest in the middle. */
-export function centreOut(ranked) {
-  const out = [];
-  ranked.forEach((e, i) => (i % 2 === 0 ? out.push(e) : out.unshift(e)));
-  return out;
+/**
+ * "Back this" / undo: one vote per ORCID iD per problem. Returns a new list;
+ * voting again on the same problem removes the vote. Invalid iDs change nothing.
+ */
+export function toggleVote(votes, orcid, key) {
+  const id = validateOrcid(orcid).id;
+  if (!id || !key) return votes;
+  const has = votes.some((v) => v.orcid === id && v.key === key);
+  return has ? votes.filter((v) => !(v.orcid === id && v.key === key)) : [...votes, { orcid: id, key }];
+}
+
+export function hasVoted(votes, orcid, key) {
+  const id = validateOrcid(orcid).id;
+  return Boolean(id) && votes.some((v) => v.orcid === id && v.key === key);
 }
 
 // -------------------------------------------------------- signatory list ---

@@ -108,7 +108,7 @@ function setUp() {
   form.addSectionHeaderItem().setTitle('Suggest a problem (optional)')
     .setHelpText('Leave this part blank if you only want to sign.');
   form.addTextItem().setTitle(Q.shortName)
-    .setHelpText('Two to five words. This is what appears on the word map.')
+    .setHelpText('Two to five words. This is what appears on the bubble board.')
     .setValidation(FormApp.createTextValidation()
       .setHelpText('Please use two to five words.')
       .requireTextMatchesPattern(WORDS_PATTERN).build());
@@ -136,8 +136,8 @@ function setUp() {
   const extra = responses.getRange(1, formCols + 1, 1, 3);
   extra.setValues([[COL_SIG, COL_SUG, COL_LABEL]]).setBackground('#fff3c4').setFontColor('#1c1c1c');
   responses.getRange(1, formCols + 1).setNote('Tick to show this signature on the site.');
-  responses.getRange(1, formCols + 2).setNote('Tick to also show this row\'s suggestion on the word map (needs Signature approved too).');
-  responses.getRange(1, formCols + 3).setNote('What the suggestion is called on the word map. Starts as the signer\'s short name. '
+  responses.getRange(1, formCols + 2).setNote('Tick to also show this row\'s suggestion on the bubble board (needs Signature approved too).');
+  responses.getRange(1, formCols + 3).setNote('What the suggestion is called on the bubble board. Starts as the signer\'s short name. '
     + 'Give near-duplicate suggestions the same label so they count together, or type one of the eleven problem names to add it to that problem.');
   responses.getRange(1, 1, 1, formCols + 3).setFontWeight('bold').setWrap(true);
   responses.setFrozenRows(1);

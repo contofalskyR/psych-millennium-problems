@@ -1,12 +1,13 @@
 // Page 2: the response. Reads the two published CSV tabs, then draws the
-// count, the word map, the ranked list and the signatory list.
+// count, the bubble board, the ranked list and the signatory list.
 
 import { loadContent, setUpChrome, el, showFatal } from './common.js';
 import { parseCsv } from './csv.js';
 import {
-  isOpen, parseSignatures, parseSuggestions, buildMap, entrySize, centreOut,
+  isOpen, parseSignatures, parseSuggestions, buildMap, topEntries, toggleVote, hasVoted, BOARD_LIMIT,
   sortSignatories, filterSignatories, fieldsOf,
 } from './tally.js';
+import { sizeBoard, layoutBubbles, fitLabel } from './bubbles.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('en');
@@ -32,44 +33,174 @@ function countText(n, r) {
   return `${fmt(n)} ${n === 1 ? r.countSingular : r.countPlural}`;
 }
 
-// ------------------------------------------------------------------- map ---
+// ----------------------------------------------------------- the board ---
 
-function renderMap(entries, r) {
-  const max = Math.max(0, ...entries.map((e) => e.count));
-  const map = $('map');
-  const detail = $('map-detail');
-  const kindText = (e) => (e.kind === 'proposed' ? r.legendProposed : r.legendSuggested);
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '');
 
-  const showDetail = (e) => {
-    detail.replaceChildren(...[
-      el('h3', { text: e.label }),
-      el('p', { class: 'detail-count' }, `Backed or suggested by ${countText(e.count, r)}. `,
-        el('span', { class: `kind kind-${e.kind}` }, kindText(e))),
-      e.description ? el('p', {}, e.description) : null,
-      e.origin ? el('p', { class: 'source' }, e.origin) : null,
-      e.finishLine ? el('p', { class: 'finish-line' }, el('span', { class: 'label' }, r.finishLineLabel), ' ', e.finishLine) : null,
-    ].filter(Boolean));
-  };
+// Text width in px, for deciding what fits inside a circle.
+const canvas = document.createElement('canvas').getContext('2d');
+let boardFont = 'serif';
+const measureText = (text, size) => {
+  canvas.font = `600 ${size}px ${boardFont}`;
+  return canvas.measureText(text).width;
+};
 
-  const buttons = centreOut(entries).map((e) => {
-    const b = el('button', {
-      type: 'button',
-      class: `map-entry map-${e.kind}`,
-      'aria-pressed': 'false',
-      'aria-controls': 'map-detail',
-      'aria-label': `${e.label}: ${countText(e.count, r)}, ${kindText(e).toLowerCase()}`,
-    }, e.label);
-    b.style.setProperty('--size', `${entrySize(e.count, max)}rem`);
-    b.addEventListener('click', () => {
-      map.querySelectorAll('.map-entry').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      showDetail(e);
+/**
+ * Everything the board needs. `session` is the signed-in person
+ * ({ orcid }) once ORCID sign-in exists; on the static site it is always
+ * null, so "Back this" never appears and sizes come from the form data.
+ */
+const state = {
+  r: null, problems: [], signatories: [], suggestions: [],
+  votes: [], session: null, showAll: false, selected: null, entries: [],
+};
+
+const kindText = (e) => (e.kind === 'proposed' ? state.r.legendProposed : state.r.legendSuggested);
+
+function recount() {
+  state.entries = buildMap(state.problems, state.signatories, state.suggestions, state.votes);
+  renderBoard();
+  renderRanked();
+  const sel = state.entries.find((e) => e.key === state.selected);
+  if (sel) showDetail(sel);
+}
+
+function showDetail(e) {
+  const r = state.r;
+  const parts = [
+    el('h3', { text: e.label }),
+    el('p', { class: 'detail-count' }, `Backed or suggested by ${countText(e.count, r)}. `,
+      el('span', { class: `kind kind-${e.kind}` }, kindText(e))),
+    e.description ? el('p', {}, e.description) : null,
+    e.origin ? el('p', { class: 'source' }, e.origin) : null,
+    e.finishLine ? el('p', { class: 'finish-line' }, el('span', { class: 'label' }, r.finishLineLabel), ' ', e.finishLine) : null,
+  ];
+  if (state.session) {
+    // ORCID sign-in only (see UPGRADE.md): one vote per iD per problem, undoable.
+    const voted = hasVoted(state.votes, state.session.orcid, e.key);
+    const btn = el('button', { type: 'button', class: 'button back-this', 'aria-pressed': String(voted) },
+      voted ? r.undoBack : r.backThis);
+    btn.addEventListener('click', () => {
+      state.votes = toggleVote(state.votes, state.session.orcid, e.key);
+      recount(); // the circle grows (or shrinks) straight away
+      state.onVote?.(e.key, hasVoted(state.votes, state.session.orcid, e.key));
     });
-    return b;
-  });
-  map.replaceChildren(...buttons);
-  detail.replaceChildren(el('p', { class: 'muted' }, r.detailPrompt));
+    parts.push(el('p', {}, btn));
+  }
+  $('map-detail').replaceChildren(...parts.filter(Boolean));
+}
 
-  $('ranked').replaceChildren(...entries.map((e) => el('li', { class: 'ranked-item' },
+function select(key) {
+  state.selected = key;
+  $('board').querySelectorAll('.bubble').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.key === key)));
+  const e = state.entries.find((x) => x.key === key);
+  if (!e) return;
+  showDetail(e);
+  const panel = $('map-detail');
+  const rect = panel.getBoundingClientRect();
+  if (rect.top > window.innerHeight - 80 || rect.bottom < 0) {
+    panel.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  }
+}
+
+function showTip(b) {
+  const tip = $('board-tip');
+  if (!b.dataset.full) { tip.hidden = true; return; }
+  tip.textContent = b.dataset.full;
+  tip.hidden = false;
+  const board = $('board');
+  const bx = parseFloat(b.dataset.x);
+  const by = parseFloat(b.dataset.y);
+  const d = b.offsetWidth;
+  const w = tip.offsetWidth;
+  const left = Math.max(4, Math.min(board.clientWidth - w - 4, bx + d / 2 - w / 2));
+  const top = by - tip.offsetHeight - 6 >= 0 ? by - tip.offsetHeight - 6 : by + d + 6;
+  tip.style.transform = `translate(${left}px, ${top}px)`;
+}
+const hideTip = () => { $('board-tip').hidden = true; };
+
+function makeBubble(key) {
+  const b = el('button', { type: 'button', 'data-key': key, 'aria-controls': 'map-detail', 'aria-pressed': 'false' });
+  b.addEventListener('click', () => select(key));
+  b.addEventListener('mouseenter', () => showTip(b));
+  b.addEventListener('focus', () => showTip(b));
+  b.addEventListener('mouseleave', hideTip);
+  b.addEventListener('blur', hideTip);
+  b.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hideTip(); });
+  return b;
+}
+
+function renderBoard() {
+  const r = state.r;
+  const board = $('board');
+  const total = state.entries.length;
+  const visible = state.showAll ? state.entries : topEntries(state.entries);
+
+  const sw = $('show-all');
+  sw.hidden = total <= BOARD_LIMIT;
+  sw.setAttribute('aria-checked', String(state.showAll));
+  $('show-all-label').textContent = fill(r.showAll, { total: fmt(total) });
+  $('board-note').textContent = total <= BOARD_LIMIT ? ''
+    : fill(state.showAll ? r.boardNoteAll : r.boardNoteTop, { shown: BOARD_LIMIT, total: fmt(total) });
+
+  const width = board.clientWidth;
+  if (!width) return;
+  const maxHeight = Math.max(300, Math.round(window.innerHeight * 0.72));
+  const { height, radii } = sizeBoard(visible.map((e) => e.count), width,
+    { maxHeight, minHeight: Math.min(320, maxHeight) });
+  const { start, end } = layoutBubbles(radii, width, height);
+  board.style.height = `${height}px`;
+
+  const old = new Map([...board.querySelectorAll('.bubble')].map((b) => [b.dataset.key, b]));
+  const ordered = [];
+  visible.forEach((e, i) => {
+    const isNew = !old.has(e.key);
+    const b = old.get(e.key) || makeBubble(e.key);
+    old.delete(e.key);
+    const rad = radii[i];
+    const fit = fitLabel(e.label, rad * 2, measureText);
+    b.className = `bubble bubble-${e.kind}`;
+    b.replaceChildren(...fit.lines.map((line) => el('span', { class: 'bubble-line' }, line)));
+    b.setAttribute('aria-label', `${e.label}: ${countText(e.count, r)}, ${kindText(e).toLowerCase()}`);
+    b.setAttribute('aria-pressed', String(state.selected === e.key));
+    b.dataset.full = fit.full ? '' : e.label;
+    b.dataset.y = String(end[i].y - rad);
+    b.style.width = `${rad * 2}px`;
+    b.style.height = `${rad * 2}px`;
+    b.style.fontSize = `${fit.font}px`;
+    const to = `translate(${end[i].x - rad}px, ${end[i].y - rad}px)`;
+    b.dataset.x = String(end[i].x - rad);
+    if (isNew && !reducedMotion.matches) {
+      // Placed like a note on a whiteboard: from its starting spot, slightly
+      // small and tilted, it settles into place.
+      b.style.transition = 'none';
+      b.style.transform = `translate(${start[i].x - rad}px, ${start[i].y - rad}px) scale(0.55) rotate(${i % 2 ? -5 : 5}deg)`;
+      b.style.opacity = '0';
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        b.style.transition = '';
+        b.style.transitionDelay = `${Math.min(i, 40) * 22}ms`;
+        b.style.transform = to;
+        b.style.opacity = '1';
+      }));
+    } else {
+      b.style.transitionDelay = '0ms';
+      b.style.transform = to;
+      b.style.opacity = '1';
+    }
+    ordered.push(b);
+  });
+  old.forEach((b) => b.remove());
+  // Keyboard order follows the ranking. Only reorder when it changed, so
+  // circles that merely move keep their smooth transition.
+  const current = [...board.querySelectorAll('.bubble')];
+  if (current.length !== ordered.length || current.some((b, i) => b !== ordered[i])) board.append(...ordered);
+  hideTip();
+}
+
+function renderRanked() {
+  const r = state.r;
+  $('ranked').replaceChildren(...state.entries.map((e) => el('li', { class: 'ranked-item' },
     el('p', { class: 'ranked-head' },
       el('span', { class: 'ranked-name' }, e.label), ' ',
       el('span', { class: 'ranked-count' }, `— ${countText(e.count, r)}`), ' ',
@@ -77,6 +208,28 @@ function renderMap(entries, r) {
     e.description ? el('p', {}, e.description) : null,
     e.finishLine ? el('p', { class: 'finish-line' }, el('span', { class: 'label' }, r.finishLineLabel), ' ', e.finishLine) : null,
   )));
+}
+
+function setUpBoard(content, data) {
+  Object.assign(state, {
+    r: content.response, problems: content.problems,
+    signatories: data.signatories, suggestions: data.suggestions,
+  });
+  boardFont = getComputedStyle($('board')).fontFamily || 'serif';
+  state.entries = buildMap(state.problems, state.signatories, state.suggestions, state.votes);
+  $('map-detail').replaceChildren(el('p', { class: 'muted' }, state.r.detailPrompt));
+  $('show-all').addEventListener('click', () => {
+    state.showAll = !state.showAll;
+    renderBoard();
+  });
+  let lastWidth = 0;
+  new ResizeObserver(() => {
+    const w = $('board').clientWidth;
+    if (w && w !== lastWidth) { lastWidth = w; requestAnimationFrame(() => renderBoard()); }
+  }).observe($('board'));
+  lastWidth = $('board').clientWidth;
+  renderBoard();
+  renderRanked();
 }
 
 // ------------------------------------------------------- signatory list ---
@@ -140,7 +293,7 @@ async function main() {
     data = { open: true, failed: true, signatories: [], suggestions: [] };
   }
 
-  renderMap(buildMap(content.problems, data.signatories, data.suggestions), r);
+  setUpBoard(content, data);
   $('response-body').setAttribute('aria-busy', 'false');
 
   if (!data.open) {
