@@ -69,7 +69,7 @@ If you make a typing mistake, nothing breaks. GitHub refuses to publish, emails 
 
 `setup/google-setup.gs` created everything described above in one run. For the record, the form has:
 - **Name**, **Affiliation**, **Field** (dropdown), **Career stage** (dropdown, private) and **ORCID iD**. The ORCID question only accepts the 0000-0000-0000-0000 pattern.
-- A required **Do you sign this proposal?**: "Yes, list me as a signatory" or "No, I only want to suggest a problem". (Added to the live form by running `addSignQuestion` once; responses from before it count as Yes.)
+- A required **Do you sign this proposal?**: "Yes, list me as a signatory" or "No, I only want to suggest a problem", with the help text "Already signed and only adding a suggestion? Choose No. Your signature stays." (Added to the live form by running `addSignQuestion` once; responses from before it count as Yes.)
 - A required **Consent** box: "Show my name, affiliation, field and ORCID iD publicly: as a signatory with the problems I back or suggest if I sign, or with my suggestion only if I do not sign."
 - An optional checklist of the eleven problems. It is ignored for people who answer No.
 - A suggestion section (optional for signers; the point of the form for people who don't sign): a two-to-five-word **short name**, a **description**, and **what would count as solving it**.
@@ -126,10 +126,13 @@ That publishes the changes.
   - Otherwise **Check** says why, and the whole row is shaded red.
   - The script fills in **ORCID name**, **Name matches** and **ORCID shows** from ORCID's public record a few seconds after each response arrives. If ORCID can't be reached, it tries again every hour.
   - Check is advice only. Nothing is ever approved automatically, and you can still approve a red row, for example someone whose ORCID record is private but whom you know.
-  - "iD already approved in row N" usually means a correction: approve the new row, untick the old one.
+  - When the same iD is already approved in another row, Check says what approving this row would do (the row is still shaded, so you look before ticking):
+    - **"already signed in row N: approving this adds the suggestion and keeps the signature"**: a signatory came back to add a suggestion. Tick **Suggestion approved**. Leave row N ticked; unticking it would remove their signature.
+    - **"replaces row N (row N backs X problems, this row backs Y)"**: a correction. Tick **Signature approved**; the site uses the newest approved signed row for their details and backed problems and still counts them once. You can leave row N ticked (its approved suggestion stays) or untick it.
+    - **"already suggested without signing in row N: approving this makes them a signatory and keeps that suggestion"**: someone who first only suggested has now signed.
   - Look at **Do you sign this proposal?** next.
   - **Signers (Yes):** tick **Signature approved** to show the signature. Also tick **Suggestion approved** to put their suggestion on the bubble board.
-  - **Suggest-only (No):** tick only **Suggestion approved**. That lists them under "Suggested a problem without signing" and puts their suggestion on the board. **Signature approved** does nothing on these rows, and their ticked problems are never published. If they left the suggestion blank, Check says "does not sign and suggests no problem: nothing to show".
+  - **Suggest-only (No):** tick only **Suggestion approved**. That puts their suggestion on the board. If they signed in another approved row, they stay a signatory and the suggestion appears under their name; otherwise they're listed under "Suggested a problem without signing". **Signature approved** does nothing on these rows, and their ticked problems are never published. If they left the suggestion blank, Check says "does not sign and suggests no problem: nothing to show".
   - The public list updates within seconds, and the site shows the change the next time someone loads the page.
 - **Merging near-duplicate suggestions:** edit **Map label** so they share one label. For example, give "Episodic future thinking" and "Mental time travel" both the label `Mental Time Travel`.
   - Capitals, spacing and punctuation don't matter.
@@ -141,11 +144,11 @@ That publishes the changes.
   - Tick the box again to reopen.
   - Google's own switch works too: in the form editor, click **Published** (top right), turn off **Accepting responses**, then click **Save**. The tick box follows whichever you used last.
 - **Removal requests:**
-  1. Untick **Signature approved** (for someone who didn't sign, **Suggestion approved**). They leave the site within seconds.
+  1. Untick **Signature approved** and **Suggestion approved** on every row with their iD. They leave the site within seconds.
   2. Delete the row in the private spreadsheet.
   3. In the form, open **Responses → Individual**, find the response and click the bin icon. The form keeps its own copy.
   4. Reply to confirm.
-- **Corrections:** a signer can simply submit again with the same ORCID iD. Approve the new row; the site shows the latest approved row and still counts them once.
+- **Corrections:** a signer can simply submit again with the same ORCID iD and answer Yes. Approve the new row; the site shows the latest approved Yes row and still counts them once. To add a suggestion without changing their signature, they answer No (the form says so).
 - **Rows with an invalid ORCID iD** are left off the site even if approved. The form's check makes these rare.
 - **If something stops updating:** Google emails you if the script fails. The script also re-copies everything once an hour.
 
@@ -189,10 +192,11 @@ tests/                      node --test: orcid, tally (counting, top 20, votes),
 ```
 
 **Counting rules** (`assets/js/tally.js`, tested in `tests/tally.test.mjs`):
-- A signature counts once per valid ORCID iD, and the latest row wins.
+- A signature counts once per valid ORCID iD, and the latest approved Yes row wins.
 - A map entry's count is the number of distinct iDs that backed it or suggested it.
 - The front-page strip uses the same list: the 12 latest entries, newest first; hidden below 5.
-- People who answered No to "Do you sign this proposal?" are listed separately and never counted as signatories (not in the headline count, not in the front-page strip). Their "problems backed" answers are ignored, and the sync never publishes them.
+- Anyone with an approved Yes row is a signatory, whatever their other rows say. Their details and backed problems come from their latest approved Yes row; a No row from them only adds its suggestion.
+- People who answered No to "Do you sign this proposal?" in every approved row are listed separately and never counted as signatories (not in the headline count, not in the front-page strip). Their "problems backed" answers are ignored, and the sync never publishes them.
 - A suggestion counts only if its iD is on the public list, as a signatory or as someone who suggested without signing. So a circle can include people who did not sign, and circle counts say "people" rather than "signatories".
 - Labels match ignoring case, accents, spacing and punctuation.
 - The article's problems always appear, even at zero.

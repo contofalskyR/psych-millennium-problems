@@ -105,13 +105,31 @@ test('Check says OK only when all four conditions hold, and otherwise why', () =
 });
 
 test('Check flags an iD already approved in another row (a resubmission or a duplicate)', () => {
-  const row = (approved) => ({ orcid: CARBERRY, approved, orcidName: 'Josiah Carberry', match: 'Yes', shows: 'Yes: 6 works' });
-  assert.deepEqual(plain(checkColumn_([row(true), row(false)])), ['OK', 'iD already approved in row 2']);
+  const row = (approved, backed = 2) => ({ orcid: CARBERRY, approved, orcidName: 'Josiah Carberry', match: 'Yes', shows: 'Yes: 6 works', backed });
+  assert.deepEqual(plain(checkColumn_([row(true, 11), row(false, 2)])),
+    ['OK', 'replaces row 2 (row 2 backs 11 problems, this row backs 2 problems)']);
   assert.deepEqual(plain(checkColumn_([row(false), row(false)])), ['OK', 'OK'], 'nothing approved yet');
-  assert.deepEqual(plain(checkColumn_([row(true), row(true), row(false)])),
-    ['iD already approved in row 3', 'iD already approved in row 2', 'iD already approved in row 2, 3']);
+  assert.deepEqual(plain(checkColumn_([row(true, 3), row(true, 1), row(false, 0)])), [
+    'is replaced by row 3, which is newer (row 3 backs 1 problem, this row backs 3 problems)',
+    'replaces row 2 (row 2 backs 3 problems, this row backs 1 problem)',
+    'replaces row 2 (row 2 backs 3 problems, this row backs 0 problems); replaces row 3 (row 3 backs 1 problem, this row backs 0 problems)',
+  ]);
   const link = { ...row(false), orcid: `https://orcid.org/${CARBERRY}` };
-  assert.deepEqual(plain(checkColumn_([row(true), link])), ['OK', 'iD already approved in row 2'], 'same iD typed as a link');
+  assert.deepEqual(plain(checkColumn_([row(true, 2), link])),
+    ['OK', 'replaces row 2 (row 2 backs 2 problems, this row backs 2 problems)'], 'same iD typed as a link');
+});
+
+test('Check explains a second entry that answers No: the signature stays', () => {
+  const base = { orcid: CARBERRY, orcidName: 'Josiah Carberry', match: 'Yes', shows: 'Yes: 6 works' };
+  const yes = (approved, backed = 2) => ({ ...base, approved, signs: true, suggests: false, backed });
+  const no = (approved) => ({ ...base, approved, signs: false, suggests: true, backed: 3 });
+  assert.deepEqual(plain(checkColumn_([yes(true), no(false)])),
+    ['OK', 'already signed in row 2: approving this adds the suggestion and keeps the signature']);
+  assert.deepEqual(plain(checkColumn_([no(true), yes(false)])),
+    ['OK', 'already suggested without signing in row 2: approving this makes them a signatory and keeps that suggestion']);
+  assert.deepEqual(plain(checkColumn_([no(true), no(false)])),
+    ['OK', 'iD already approved in row 2 (another suggestion without signing)']);
+  assert.deepEqual(plain(checkColumn_([yes(false), no(false)])), ['OK', 'OK'], 'an unticked signature is not "already signed"');
 });
 
 test('nothing is ever approved automatically', () => {
@@ -191,4 +209,21 @@ test('check column: someone who neither signs nor suggests is flagged', () => {
     { ...ok, signs: false, suggests: false },
     { ...ok, orcid: '0000-0001-5109-3700', signs: false, suggests: true },
   ])), ['does not sign and suggests no problem: nothing to show', 'OK']);
+});
+
+test('a later No row is published as its own row: the site, not the sync, keeps the signature', () => {
+  const { sigs, sugs } = plain(publicRows_([HEAD,
+    response({ name: 'Josiah Carberry', orcid: CARBERRY, backed: 'Consciousness, Morality', sig: true }),
+    response({ name: 'Josiah Carberry', orcid: CARBERRY, signs: SIGN_NO, backed: 'Intelligence', short: 'Dream Function', sug: true }),
+  ]));
+  assert.deepEqual(sigs.slice(1).map((r) => [r[4], r[5]]), [['Consciousness, Morality', 'Yes'], ['', 'No']]);
+  assert.deepEqual(sugs.slice(1).map((r) => r[1]), ['Dream Function']);
+});
+
+test('signed, then No, with the signed row unticked: only the No row is published, without backing', () => {
+  const { sigs } = plain(publicRows_([HEAD,
+    response({ name: 'Josiah Carberry', orcid: CARBERRY, backed: 'Consciousness, Morality', sig: false }),
+    response({ name: 'Josiah Carberry', orcid: CARBERRY, signs: SIGN_NO, backed: 'Intelligence', short: 'Dream Function', sug: true }),
+  ]));
+  assert.deepEqual(sigs.slice(1), [['Josiah Carberry', 'Uni', 'Social', CARBERRY, '', 'No']]);
 });

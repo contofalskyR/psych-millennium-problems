@@ -12,6 +12,9 @@
 //   listed separately, never counted as signatories, and their "problems
 //   backed" answers are ignored. A blank "Signs" (rows from before the
 //   question existed) counts as signing.
+// - Anyone with an approved "Yes" row is a signatory, whatever their other
+//   rows say. Their details and backed problems come from their latest
+//   "Yes" row; a "No" row from them only adds its suggestion.
 // - A suggestion counts only if its author is on the public list (as a
 //   signatory or as someone who suggested without signing).
 // - Labels match ignoring case, spacing, accents and punctuation, so a
@@ -84,7 +87,8 @@ export function parseSigns(cell) {
  * Returns { signatories, nonSigners, rejected }: signatories answered Yes
  * (or nothing); nonSigners only suggested a problem; rejected counts rows
  * dropped for a missing or invalid ORCID iD. Each iD appears once, in one
- * of the two lists, from its latest row.
+ * of the two lists: a signatory from their latest Yes row (even if a No
+ * row came later), otherwise from their latest No row.
  */
 export function parseSignatures(rows, problems) {
   if (!Array.isArray(rows) || rows.length === 0) return { signatories: [], nonSigners: [], rejected: 0 };
@@ -97,9 +101,13 @@ export function parseSignatures(rows, problems) {
     if (!name && !rawOrcid) continue; // blank row
     const check = validateOrcid(rawOrcid);
     if (!check.valid || !name) { rejected++; continue; }
-    // Later rows replace earlier ones: the latest entry wins, and moves to
-    // the end, so the list stays in order of each person's latest entry.
+    // Someone who signed in any row stays a signatory: a later "No" row
+    // (adding a suggestion) never removes that. Among the rows that signed,
+    // the latest wins and moves to the end, so the list stays in order of
+    // each person's latest signature. "No" rows only describe people who
+    // never signed.
     const signs = parseSigns(get(row, 'signs'));
+    if (!signs && byOrcid.get(check.id)?.signs) continue;
     byOrcid.delete(check.id);
     byOrcid.set(check.id, {
       name,

@@ -58,6 +58,7 @@ const CONSENT = 'Show my name, affiliation, field and ORCID iD publicly: as a si
   + 'if I sign, or with my suggestion only if I do not sign.';
 const SIGN_YES = 'Yes, list me as a signatory';
 const SIGN_NO = 'No, I only want to suggest a problem';
+const SIGNS_HELP = 'Already signed and only adding a suggestion? Choose No. Your signature stays.';
 const FORM_DESCRIPTION = 'Sign the proposal for Millennium-style problems in psychology, say which problems you back, '
   + 'and suggest your own, or suggest a problem without signing. It takes about three minutes and you will need your ORCID iD.\n\n'
   + 'After a short review, your name, affiliation, field and ORCID iD are shown publicly: as a signatory with the problems '
@@ -95,7 +96,8 @@ const CHECK_NOTES = [
   'Yes, Partly or No: the name typed in the form against the ORCID record, ignoring case, accents and punctuation.',
   'Whether the public ORCID record lists any employment, education or work. Brand-new empty records are a common sign of fake sign-ups.',
   'OK only if the iD passes its checksum, the name matches, the record shows an affiliation or a work, and the iD is not '
-    + 'already approved in another row. Otherwise it says why, and the row is shaded red. '
+    + 'already approved in another row. Otherwise it says why, and the row is shaded red. For a second entry from the same '
+    + 'person it says what approving it would do: keep the signature and add the suggestion, or replace an earlier signature. '
     + 'This is advice only: nothing is ever approved automatically.',
 ];
 const MARK = {
@@ -118,7 +120,8 @@ const PAUSED_MESSAGE = 'Signing is paused for a short while. Please try again la
 const SHORT_NAME_HELP = 'Two to five words. This is what appears on the bubble board.';
 const NOTE_SIG = 'Tick to show this signature on the site. Has no effect on rows that answered No to signing.';
 const NOTE_SUG = 'Tick to show this row\'s suggestion on the bubble board. If they signed, it needs Signature approved too. '
-  + 'If they answered No to signing, tick only this box: it lists them under "Suggested a problem without signing".';
+  + 'If they answered No to signing, tick only this box: it adds the suggestion to their signature if they signed in another '
+  + 'row, and otherwise lists them under "Suggested a problem without signing".';
 const NOTE_LABEL = 'What the suggestion is called on the bubble board. Starts as the signer\'s short name. '
   + 'Give near-duplicate suggestions the same label so they count together, or type one of the eleven problem names to add it to that problem.';
 
@@ -158,7 +161,7 @@ function setUp() {
     .setValidation(FormApp.createTextValidation()
       .setHelpText('Please enter your ORCID iD with dashes, like 0000-0002-1825-0097.')
       .requireTextMatchesPattern(ORCID_PATTERN).build());
-  form.addMultipleChoiceItem().setTitle(Q.signs).setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
+  form.addMultipleChoiceItem().setTitle(Q.signs).setHelpText(SIGNS_HELP).setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
   form.addCheckboxItem().setTitle(Q.consent).setChoiceValues([CONSENT]).setRequired(true);
   form.addCheckboxItem().setTitle(Q.backed).setHelpText(BACKED_HELP).setChoiceValues(PROBLEMS).setRequired(false);
   form.addSectionHeaderItem().setTitle(SUGGEST_TITLE).setHelpText(SUGGEST_HELP);
@@ -252,18 +255,19 @@ function refreshWording() {
     if (title === Q.orcid) { item.setHelpText(ORCID_HELP); changed++; }
     if (title === Q.consent) { item.asCheckboxItem().setChoiceValues([CONSENT]); changed++; }
     if (title === Q.backed) { item.setHelpText(BACKED_HELP); changed++; }
+    if (title === Q.signs) { item.setHelpText(SIGNS_HELP); changed++; }
     if (item.getType() === FormApp.ItemType.SECTION_HEADER && title.indexOf('Suggest a problem') === 0) {
       item.setTitle(SUGGEST_TITLE).setHelpText(SUGGEST_HELP); changed++;
     }
   });
   const sheet = responsesSheet_();
   const head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
-  [[COL_SIG, NOTE_SIG], [COL_SUG, NOTE_SUG], [COL_LABEL, NOTE_LABEL]].forEach(([title, note]) => {
+  [[COL_SIG, NOTE_SIG], [COL_SUG, NOTE_SUG], [COL_LABEL, NOTE_LABEL], [COL_CHECK, CHECK_NOTES[CHECK_COLUMNS.indexOf(COL_CHECK)]]].forEach(([title, note]) => {
     const i = head.indexOf(title);
     if (i >= 0) { sheet.getRange(1, i + 1).setNote(note); changed++; }
   });
-  console.log('Updated ' + changed + ' places (expected 10: confirmation message, description, consent, three help texts, '
-    + 'the suggestion heading, three sheet notes).');
+  console.log('Updated ' + changed + ' places (expected 12: confirmation message, description, consent, four help texts, '
+    + 'the suggestion heading, four sheet notes).');
   console.log('Form editor: ' + form.getEditUrl());
 }
 
@@ -285,6 +289,7 @@ function addSignQuestion() {
     console.log('Added the question "' + Q.signs + '".');
   } else {
     q.asMultipleChoiceItem().setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
+    q.setHelpText(SIGNS_HELP);
     console.log('The question was already there; its answers are up to date.');
   }
   refreshWording();
@@ -369,6 +374,7 @@ function refreshChecks() {
         orcid: row[c.orcid], approved: signs ? row[c.sig] === true : row[c.sug] === true,
         orcidName: row[c.orcidName], match: row[c.match], shows: row[c.shows],
         signs, suggests: String(row[c.shortName]).trim() !== '',
+        backed: String(row[c.backed]).split(',').filter((x) => x.trim() !== '').length,
       };
     }));
     sheet.getRange(2, c.check + 1, checks.length, 1).setValues(checks.map((v) => [v]));
@@ -533,14 +539,21 @@ function lookupCells_(httpCode, json, typedName) {
 
 /**
  * The Check column for all rows: "OK" or the reasons it is not.
- * rows: [{ orcid, approved, orcidName, match, shows }] in sheet order.
+ * rows: [{ orcid, approved, orcidName, match, shows, signs, suggests, backed }] in
+ * sheet order. `approved` means Signature approved on a row that signs and
+ * Suggestion approved on a row that doesn't; `signs` is false only for an
+ * explicit No; `backed` is the number of problems the row ticks.
  */
 function checkColumn_(rows) {
   const approvedAt = {};
   rows.forEach((r, i) => {
     const id = orcidId_(r.orcid);
-    if (r.approved && id) (approvedAt[id] = approvedAt[id] || []).push(i + 2);
+    if (r.approved && id) {
+      (approvedAt[id] = approvedAt[id] || []).push({ n: i + 2, signs: r.signs !== false, backed: Number(r.backed) || 0 });
+    }
   });
+  const problems = (k) => k + (k === 1 ? ' problem' : ' problems');
+  const rowList = (xs) => xs.map((o) => o.n).join(', ');
   return rows.map((r, i) => {
     const raw = String(r.orcid == null ? '' : r.orcid).trim();
     if (!raw) return '';
@@ -564,8 +577,26 @@ function checkColumn_(rows) {
       if (!String(r.shows).startsWith('Yes')) why.push('ORCID record shows no affiliation or work');
     }
     if (r.signs === false && !r.suggests) why.push('does not sign and suggests no problem: nothing to show');
-    const others = (approvedAt[id] || []).filter((n) => n !== i + 2);
-    if (others.length) why.push('iD already approved in row ' + others.join(', '));
+    // Another approved row with the same iD: say what approving this one does.
+    const others = (approvedAt[id] || []).filter((o) => o.n !== i + 2);
+    const signed = others.filter((o) => o.signs);
+    const suggested = others.filter((o) => !o.signs);
+    if (r.signs === false) {
+      if (signed.length) {
+        why.push('already signed in row ' + rowList(signed) + ': approving this adds the suggestion and keeps the signature');
+      } else if (suggested.length) {
+        why.push('iD already approved in row ' + rowList(suggested) + ' (another suggestion without signing)');
+      }
+    } else {
+      signed.forEach((o) => {
+        const backs = ' (row ' + o.n + ' backs ' + problems(o.backed) + ', this row backs ' + problems(Number(r.backed) || 0) + ')';
+        why.push(o.n < i + 2 ? 'replaces row ' + o.n + backs : 'is replaced by row ' + o.n + ', which is newer' + backs);
+      });
+      if (suggested.length) {
+        why.push('already suggested without signing in row ' + rowList(suggested)
+          + ': approving this makes them a signatory and keeps that suggestion');
+      }
+    }
     return why.length ? why.join('; ') : 'OK';
   });
 }

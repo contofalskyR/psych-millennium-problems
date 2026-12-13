@@ -451,3 +451,54 @@ test('problem links: each problem has an address that opens its details', () => 
   assert.equal(keyFromHash('#signatories'), null);
   assert.equal(keyFromHash('#problem=<script>'), null);
 });
+
+// ------------------------------- a signatory who later only suggests ---
+
+const P = id(77);
+const signedRow = (backed, name = 'Josiah Carberry') => [name, 'Uni', 'Social', P, backed, 'Yes'];
+const noRow = (backed = 'Intelligence') => ['Josiah Carberry', 'Uni', 'Social', P, backed, 'No'];
+const two = parseSuggestions([SUG_HEAD, [P, 'Dream Function', 'd', 'd'], [P, 'Placebo Response', 'p', 'p']]);
+const one = parseSuggestions([SUG_HEAD, [P, 'Dream Function', 'd', 'd']]);
+
+test('signed, then a No row with a suggestion: still a signatory, backing kept, suggestion added', () => {
+  const { signatories, nonSigners } = parseSignatures([SIGNS_HEAD, signedRow('Consciousness, Morality'), noRow()], PROBLEMS);
+  assert.deepEqual(signatories.map((s) => s.name), ['Josiah Carberry']);
+  assert.deepEqual(nonSigners, []);
+  const map = buildMap(PROBLEMS, signatories, one, [], nonSigners);
+  assert.equal(countOf(map, 'Consciousness'), 1);
+  assert.equal(countOf(map, 'Morality'), 1);
+  assert.equal(countOf(map, 'Intelligence'), 0, 'the No row\'s ticks are ignored');
+  assert.equal(countOf(map, 'Dream Function'), 1);
+  const did = activityOf(signatories[0], one, map);
+  assert.deepEqual([did.signed, did.backs.map((x) => x.label), did.suggested.map((x) => x.label)],
+    [true, ['Consciousness', 'Morality'], ['Dream Function']]);
+});
+
+test('No first, then signed: a signatory with the signed row\'s backing and the earlier suggestion', () => {
+  const { signatories, nonSigners } = parseSignatures([SIGNS_HEAD, noRow('Morality'), signedRow('Consciousness, Intelligence')], PROBLEMS);
+  assert.equal(signatories.length, 1);
+  assert.deepEqual(nonSigners, []);
+  const map = buildMap(PROBLEMS, signatories, one, [], nonSigners);
+  assert.deepEqual(activityOf(signatories[0], one, map).backs.map((x) => x.label), ['Consciousness', 'Intelligence']);
+  assert.equal(countOf(map, 'Morality'), 0);
+  assert.equal(countOf(map, 'Dream Function'), 1);
+});
+
+test('signed, No, signed again, No again: details from the latest signed row, both suggestions shown', () => {
+  const rows = [SIGNS_HEAD, signedRow('Morality', 'J. Carberry'), noRow(), signedRow('Consciousness, Intelligence'), noRow()];
+  const { signatories, nonSigners } = parseSignatures(rows, PROBLEMS);
+  assert.deepEqual([signatories.length, nonSigners.length, signatories[0].name], [1, 0, 'Josiah Carberry']);
+  const map = buildMap(PROBLEMS, signatories, two, [], nonSigners);
+  const did = activityOf(signatories[0], two, map);
+  assert.deepEqual(did.backs.map((x) => x.label), ['Consciousness', 'Intelligence']);
+  assert.deepEqual(did.suggested.map((x) => x.label).sort(), ['Dream Function', 'Placebo Response']);
+  assert.equal(countOf(map, 'Morality'), 0, 'replaced by the later signed row');
+});
+
+test('signed, then No, with the signed row unticked: not a signatory', () => {
+  // The unticked row never reaches the public tab, so only the No row is there.
+  const { signatories, nonSigners } = parseSignatures([SIGNS_HEAD, noRow()], PROBLEMS);
+  assert.deepEqual(signatories, []);
+  assert.deepEqual(nonSigners.map((s) => s.name), ['Josiah Carberry']);
+  assert.deepEqual(nonSigners[0].backed, []);
+});
