@@ -64,6 +64,10 @@ const COL_SUG = 'Suggestion approved';
 const COL_LABEL = 'Map label';
 
 // Wording that can be refreshed later with refreshWording().
+const CONFIRMATION = 'Thank you for signing. Your name will appear on the site after a short review, usually within a day.';
+const ORCID_HELP = 'Your ORCID iD is the 16-digit number shown under your name when you sign in at https://orcid.org. '
+  + 'No iD yet? Creating one is free and takes about two minutes: https://orcid.org/register. '
+  + 'Format: 0000-0000-0000-0000.';
 const SHORT_NAME_HELP = 'Two to five words. This is what appears on the bubble board.';
 const NOTE_SIG = 'Tick to show this signature on the site.';
 const NOTE_SUG = 'Tick to also show this row\'s suggestion on the bubble board (needs Signature approved too).';
@@ -98,14 +102,14 @@ function setUp() {
   tryIt_(() => form.setRequireLogin(false));
   form.setAllowResponseEdits(false);
   form.setShowLinkToRespondAgain(false);
-  form.setConfirmationMessage('Thank you. Your signature will appear on the site after a short review.');
+  form.setConfirmationMessage(CONFIRMATION);
 
   form.addTextItem().setTitle(Q.name).setHelpText('As you would like it to appear publicly.').setRequired(true);
   form.addTextItem().setTitle(Q.affiliation).setHelpText('University or organization.').setRequired(true);
   form.addListItem().setTitle(Q.field).setChoiceValues(FIELDS).setRequired(true);
   form.addListItem().setTitle(Q.stage).setHelpText('Not shown publicly.').setChoiceValues(STAGES).setRequired(true);
   form.addTextItem().setTitle(Q.orcid)
-    .setHelpText('Find yours at orcid.org. Format: 0000-0000-0000-0000.')
+    .setHelpText(ORCID_HELP)
     .setRequired(true)
     .setValidation(FormApp.createTextValidation()
       .setHelpText('Please enter your ORCID iD with dashes, like 0000-0002-1825-0097.')
@@ -184,16 +188,18 @@ function setUp() {
 }
 
 /**
- * Re-applies the wording above to the live form and the private sheet's
- * header notes (for example after renaming "word map" to "bubble board").
+ * Re-applies the wording above to the live form (confirmation message,
+ * ORCID and short-name help) and the private sheet's header notes.
  * Safe to run any time; changes nothing else.
  */
 function refreshWording() {
   const p = PropertiesService.getScriptProperties();
   const form = FormApp.openById(p.getProperty('FORM_ID'));
   let changed = 0;
+  form.setConfirmationMessage(CONFIRMATION); changed++;
   form.getItems().forEach((item) => {
     if (item.getTitle() === Q.shortName) { item.setHelpText(SHORT_NAME_HELP); changed++; }
+    if (item.getTitle() === Q.orcid) { item.setHelpText(ORCID_HELP); changed++; }
   });
   const sheet = responsesSheet_();
   const head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
@@ -201,7 +207,8 @@ function refreshWording() {
     const i = head.indexOf(title);
     if (i >= 0) { sheet.getRange(1, i + 1).setNote(note); changed++; }
   });
-  console.log('Updated ' + changed + ' places (expected 4: one form help text, three sheet notes).');
+  console.log('Updated ' + changed + ' places (expected 6: confirmation message, two help texts, three sheet notes).');
+  console.log('Form editor: ' + form.getEditUrl());
 }
 
 // ---------------------------------------------------------- triggers ---
