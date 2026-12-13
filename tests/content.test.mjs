@@ -85,3 +85,38 @@ test('no outside scripts, styles, fonts or trackers', () => {
     assert.doesNotMatch(text, /google-analytics|googletagmanager|gtag\(|plausible|matomo|facebook\.net|hotjar|doubleclick/i, `${f} mentions a tracker`);
   }
 });
+
+// ------------------------------------------------------ link previews ---
+// What X, iMessage and Slack read when a page is shared.
+
+test('both pages have complete link previews that will not be cut off', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const BASE = 'https://contofalskyr.github.io/psych-millennium-problems/';
+  const meta = (html, attr, name) => html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)">`))?.[1];
+  const images = new Set();
+  for (const page of ['index.html', 'response.html']) {
+    const html = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
+    const og = (n) => meta(html, 'property', `og:${n}`);
+    const tw = (n) => meta(html, 'name', `twitter:${n}`);
+    for (const n of ['title', 'description', 'image', 'image:alt', 'url', 'site_name']) assert.ok(og(n), `${page}: og:${n} missing`);
+    assert.equal(tw('card'), 'summary_large_image', `${page}: twitter:card`);
+    assert.equal(tw('title'), og('title'), `${page}: twitter:title differs from og:title`);
+    assert.equal(tw('description'), og('description'), `${page}: twitter:description differs`);
+    assert.equal(tw('image'), og('image'), `${page}: twitter:image differs`);
+    assert.ok(tw('image:alt'), `${page}: twitter:image:alt missing`);
+    assert.ok(og('title').length <= 55, `${page}: og:title is ${og('title').length} characters; X and iMessage cut titles over about 55`);
+    assert.ok(og('description').length <= 200, `${page}: og:description over 200 characters`);
+    assert.ok(og('url').startsWith(BASE) && og('image').startsWith(BASE), `${page}: preview links must be absolute`);
+    const file = new URL(`../${og('image').slice(BASE.length)}`, import.meta.url);
+    assert.ok(existsSync(file), `${page}: ${og('image')} is not in the repository`);
+    const png = readFileSync(file);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], `${page}: share image must be 1200 x 630`);
+    assert.ok(png.length < 1_000_000, `${page}: share image over 1 MB`);
+    images.add(og('image'));
+    for (const icon of ['assets/img/apple-touch-icon.png', 'assets/img/icon-32.png']) {
+      assert.ok(html.includes(`href="${icon}"`), `${page}: ${icon} not linked`);
+      assert.ok(existsSync(new URL(`../${icon}`, import.meta.url)), `${icon} missing`);
+    }
+  }
+  assert.equal(images.size, 2, 'each page has its own share image');
+});

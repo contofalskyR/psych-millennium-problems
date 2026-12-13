@@ -133,7 +133,7 @@ That publishes the changes.
 
 The title and subtitle appear in `content/site.json` **and** in the `<head>` and heading of `index.html` and `response.html`. Link previews on social media read those files directly. Change all three; if they don't match, the tests stop publishing and tell you where.
 
-The preview image (`assets/img/og-image.png`) has the title written into it. To remake it, run `python3 scripts/make_og_image.py`. This needs Pillow (`pip install pillow`) and macOS's Georgia font.
+The preview images (`assets/img/og-image.png` for page 1, `og-image-response.png` for page 2) and the PNG icons have the title written into them. To remake them, run `python3 scripts/make_og_image.py`. This needs Pillow (`pip install pillow`) and macOS's Georgia and Arial fonts. A test checks that both pages keep complete previews for X, iMessage and Slack.
 
 ## Adding a custom domain later
 
