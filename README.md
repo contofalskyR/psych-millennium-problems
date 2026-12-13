@@ -25,7 +25,7 @@ The Google side was set up by `setup/google-setup.gs`, run once on 13 December 2
 | File | What it is |
 |---|---|
 | **Sign: Millennium-Problems for Psychology** | the form (https://forms.gle/fCPdYjp21Vhi5Hkx8) |
-| **…: responses (PRIVATE)** | where you approve, at https://docs.google.com/spreadsheets/d/1ZRdQz3C9v3waEMdtGBtdKvFVye0z8RZGg5_f_R-XX2U/edit |
+| **…: responses (PRIVATE)** | where you approve. Open it from the Drive folder; its address is deliberately not written here, because this repository is public. |
 | **…: public data (shown on the website)** | filled in by the script. Don't edit it by hand: the script overwrites it. |
 
 The script itself is the Apps Script project **Millennium-Problems setup (keep: updates the public list)**, at https://script.google.com. **Don't delete it.** Its triggers do the copying.
