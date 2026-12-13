@@ -63,6 +63,13 @@ const COL_SIG = 'Signature approved';
 const COL_SUG = 'Suggestion approved';
 const COL_LABEL = 'Map label';
 
+// Wording that can be refreshed later with refreshWording().
+const SHORT_NAME_HELP = 'Two to five words. This is what appears on the bubble board.';
+const NOTE_SIG = 'Tick to show this signature on the site.';
+const NOTE_SUG = 'Tick to also show this row\'s suggestion on the bubble board (needs Signature approved too).';
+const NOTE_LABEL = 'What the suggestion is called on the bubble board. Starts as the signer\'s short name. '
+  + 'Give near-duplicate suggestions the same label so they count together, or type one of the eleven problem names to add it to that problem.';
+
 const ORCID_PATTERN = '^\\s*(https?://(www\\.)?orcid\\.org/)?\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dXx]\\s*$';
 const WORDS_PATTERN = '^\\s*\\S+(\\s+\\S+){1,4}\\s*$';
 
@@ -108,7 +115,7 @@ function setUp() {
   form.addSectionHeaderItem().setTitle('Suggest a problem (optional)')
     .setHelpText('Leave this part blank if you only want to sign.');
   form.addTextItem().setTitle(Q.shortName)
-    .setHelpText('Two to five words. This is what appears on the bubble board.')
+    .setHelpText(SHORT_NAME_HELP)
     .setValidation(FormApp.createTextValidation()
       .setHelpText('Please use two to five words.')
       .requireTextMatchesPattern(WORDS_PATTERN).build());
@@ -135,10 +142,9 @@ function setUp() {
   }
   const extra = responses.getRange(1, formCols + 1, 1, 3);
   extra.setValues([[COL_SIG, COL_SUG, COL_LABEL]]).setBackground('#fff3c4').setFontColor('#1c1c1c');
-  responses.getRange(1, formCols + 1).setNote('Tick to show this signature on the site.');
-  responses.getRange(1, formCols + 2).setNote('Tick to also show this row\'s suggestion on the bubble board (needs Signature approved too).');
-  responses.getRange(1, formCols + 3).setNote('What the suggestion is called on the bubble board. Starts as the signer\'s short name. '
-    + 'Give near-duplicate suggestions the same label so they count together, or type one of the eleven problem names to add it to that problem.');
+  responses.getRange(1, formCols + 1).setNote(NOTE_SIG);
+  responses.getRange(1, formCols + 2).setNote(NOTE_SUG);
+  responses.getRange(1, formCols + 3).setNote(NOTE_LABEL);
   responses.getRange(1, 1, 1, formCols + 3).setFontWeight('bold').setWrap(true);
   responses.setFrozenRows(1);
   // Tick boxes for the two approval columns. Validation only (no values), so
@@ -175,6 +181,27 @@ function setUp() {
 
   syncPublic();
   printLinks_();
+}
+
+/**
+ * Re-applies the wording above to the live form and the private sheet's
+ * header notes (for example after renaming "word map" to "bubble board").
+ * Safe to run any time; changes nothing else.
+ */
+function refreshWording() {
+  const p = PropertiesService.getScriptProperties();
+  const form = FormApp.openById(p.getProperty('FORM_ID'));
+  let changed = 0;
+  form.getItems().forEach((item) => {
+    if (item.getTitle() === Q.shortName) { item.setHelpText(SHORT_NAME_HELP); changed++; }
+  });
+  const sheet = responsesSheet_();
+  const head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
+  [[COL_SIG, NOTE_SIG], [COL_SUG, NOTE_SUG], [COL_LABEL, NOTE_LABEL]].forEach(([title, note]) => {
+    const i = head.indexOf(title);
+    if (i >= 0) { sheet.getRange(1, i + 1).setNote(note); changed++; }
+  });
+  console.log('Updated ' + changed + ' places (expected 4: one form help text, three sheet notes).');
 }
 
 // ---------------------------------------------------------- triggers ---
