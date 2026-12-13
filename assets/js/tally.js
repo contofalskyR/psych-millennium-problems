@@ -158,8 +158,54 @@ export function buildMap(problems, signatories, suggestions, votes = []) {
     if (id) entries.get(v.key)?.supporters.add(id);
   }
   return [...entries.values()]
-    .map(({ supporters, ...e }) => ({ ...e, count: supporters.size }))
+    .map((e) => ({ ...e, supporters: [...e.supporters], count: e.supporters.size }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'en'));
+}
+
+// ------------------------------------------------------ details panel ---
+// Everything below uses only public data: the two published tabs.
+
+/** The signatories who backed or suggested an entry, by family name. */
+export function backersOf(entry, signatories) {
+  const ids = new Set(entry.supporters || []);
+  return sortSignatories(signatories.filter((s) => ids.has(s.orcid)));
+}
+
+/** People per field, most first (ties by name). An empty field is "". */
+export function fieldBreakdown(people) {
+  const counts = new Map();
+  for (const p of people) {
+    const f = String(p.field ?? '').trim();
+    counts.set(f, (counts.get(f) || 0) + 1);
+  }
+  return [...counts].map(([field, count]) => ({ field, count }))
+    .sort((a, b) => b.count - a.count || (a.field === '') - (b.field === '') || a.field.localeCompare(b.field, 'en'));
+}
+
+/** "12 cognitive, 5 social, 3 clinical" (first `max` fields, then the rest summed). */
+export function formatBreakdown(breakdown, max = 5) {
+  const name = (f) => (f === '' ? 'field not given'
+    : f.split(/(\s+)/).map((w) => (/^[A-Z]{2,}$/.test(w) ? w : w.toLowerCase())).join(''));
+  const shown = breakdown.slice(0, max).map((b) => `${b.count.toLocaleString('en')} ${name(b.field)}`);
+  const rest = breakdown.slice(max);
+  if (rest.length) {
+    const n = rest.reduce((a, b) => a + b.count, 0);
+    shown.push(`${n.toLocaleString('en')} in ${rest.length} other field${rest.length === 1 ? '' : 's'}`);
+  }
+  return shown.join(', ');
+}
+
+/**
+ * Every approved suggestion filed under an entry's label (after merging),
+ * oldest first, with its suggester's public name. Suggestions whose signer
+ * is not on the signatory list are left out, as in the counts.
+ */
+export function suggestionsFor(key, suggestions, signatories) {
+  const byId = new Map(signatories.map((s) => [s.orcid, s]));
+  return suggestions.filter((g) => g.key === key && byId.has(g.orcid)).map((g) => ({
+    name: byId.get(g.orcid).name, orcid: g.orcid, label: g.label,
+    description: g.description, finishLine: g.finishLine,
+  }));
 }
 
 /** The board shows the `n` most-backed entries (ties broken by name, as ranked). */

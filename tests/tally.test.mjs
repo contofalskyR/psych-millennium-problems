@@ -7,7 +7,8 @@ import { parseCsv } from '../assets/js/csv.js';
 import { orcidChecksum } from '../assets/js/orcid.js';
 import {
   isOpen, labelKey, parseBacked, parseSignatures, parseSuggestions, buildMap,
-  topEntries, toggleVote, hasVoted, BOARD_LIMIT, familyNameKey, sortSignatories, filterSignatories, fieldsOf,
+  topEntries, toggleVote, hasVoted, BOARD_LIMIT, backersOf, fieldBreakdown, formatBreakdown, suggestionsFor,
+  familyNameKey, sortSignatories, filterSignatories, fieldsOf,
 } from '../assets/js/tally.js';
 
 // A fixed copy of the eleven problems, so these tests keep passing if you
@@ -254,6 +255,74 @@ test('a vote moves a problem up the ranking straight away', () => {
   assert.notEqual(before[0].label, 'Symbol Grounding');
   const after = buildMap(PROBLEMS, [], [], toggleVote([], A, 'symbol grounding'));
   assert.equal(after[0].label, 'Symbol Grounding');
+});
+
+// ------------------------------------------------------ details panel ---
+
+const person = (name, field, n) => ({ name, affiliation: '', field, orcid: id(n), backed: [] });
+
+test('field breakdown: one line, most common field first', () => {
+  const people = [
+    ...Array.from({ length: 12 }, (_, i) => person(`C${i}`, 'Cognitive', 200 + i)),
+    ...Array.from({ length: 5 }, (_, i) => person(`S${i}`, 'Social', 300 + i)),
+    ...Array.from({ length: 3 }, (_, i) => person(`K${i}`, 'Clinical', 400 + i)),
+  ];
+  assert.deepEqual(fieldBreakdown(people), [
+    { field: 'Cognitive', count: 12 }, { field: 'Social', count: 5 }, { field: 'Clinical', count: 3 }]);
+  assert.equal(formatBreakdown(fieldBreakdown(people)), '12 cognitive, 5 social, 3 clinical');
+});
+
+test('field breakdown: ties by name, missing field last, acronyms kept, long tails summed', () => {
+  const people = [person('a', 'Social', 1), person('b', 'Clinical', 2), person('c', '', 3),
+    person('d', 'Computer Science / AI', 4), person('e', 'Computer Science / AI', 5)];
+  assert.equal(formatBreakdown(fieldBreakdown(people)),
+    '2 computer science / AI, 1 clinical, 1 social, 1 field not given');
+  const many = ['A1', 'B1', 'C1', 'D1', 'E1', 'F1', 'G1'].map((f, i) => person(`p${i}`, `Field ${f}`, 500 + i));
+  assert.equal(formatBreakdown(fieldBreakdown(many), 5),
+    '1 field a1, 1 field b1, 1 field c1, 1 field d1, 1 field e1, 2 in 2 other fields');
+  assert.equal(formatBreakdown([]), '');
+});
+
+test('backers: everyone counted for an entry, by family name, nobody else', () => {
+  const signatories = [
+    { name: 'Zoe Adams', affiliation: '', field: 'Social', orcid: A, backed: ['morality'] },
+    { name: 'Al Brown', affiliation: '', field: 'Cognitive', orcid: B, backed: ['morality'] },
+    { name: 'Cy Cole', affiliation: '', field: 'Clinical', orcid: C, backed: ['intelligence'] },
+  ];
+  const map = buildMap(PROBLEMS, signatories, []);
+  const morality = map.find((e) => e.label === 'Morality');
+  const backers = backersOf(morality, signatories);
+  assert.deepEqual(backers.map((b) => b.name), ['Zoe Adams', 'Al Brown']);
+  assert.equal(backers.length, morality.count);
+  assert.equal(formatBreakdown(fieldBreakdown(backers)), '1 cognitive, 1 social');
+});
+
+test('every suggestion under a merged label is shown, oldest first, with its suggester', () => {
+  const sigRows = [SIG_HEAD, ['Ada A', '', 'Cognitive', A, ''], ['Ben B', '', 'Social', B, ''], ['Cy C', '', 'Clinical', C, '']];
+  const sugRows = [SUG_HEAD,
+    [A, 'Mental Time Travel', 'First text', 'First finish line'],
+    [B, 'mental time-travel', 'Second text', ''],
+    [C, 'MENTAL TIME TRAVEL', 'Third text', 'Third finish line'],
+    [D, 'Mental Time Travel', 'Not a signatory', ''],
+    [A, 'Something Else', 'Other label', ''],
+  ];
+  const { signatories } = parseSignatures(sigRows, PROBLEMS);
+  const suggestions = parseSuggestions(sugRows);
+  const entry = buildMap(PROBLEMS, signatories, suggestions).find((e) => e.key === 'mental time travel');
+  const listed = suggestionsFor(entry.key, suggestions, signatories);
+  assert.deepEqual(listed.map((g) => [g.name, g.description, g.finishLine]), [
+    ['Ada A', 'First text', 'First finish line'],
+    ['Ben B', 'Second text', ''],
+    ['Cy C', 'Third text', 'Third finish line'],
+  ]);
+  assert.equal(entry.count, 3, 'the board counts the same three people');
+});
+
+test('suggestions merged into one of the eleven are listed under it', () => {
+  const signatories = [{ name: 'Ada A', affiliation: '', field: 'Cognitive', orcid: A, backed: [] }];
+  const suggestions = parseSuggestions([SUG_HEAD, [A, 'consciousness', 'Why feel at all?', 'A test']]);
+  const listed = suggestionsFor('consciousness', suggestions, signatories);
+  assert.deepEqual(listed.map((g) => g.description), ['Why feel at all?']);
 });
 
 // --------------------------------------------------------- the list ---

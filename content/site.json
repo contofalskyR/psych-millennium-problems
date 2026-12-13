@@ -136,6 +136,13 @@
     "legendSuggested": "Suggested by signatories",
     "detailPrompt": "Select a circle above to see its count and description.",
     "finishLineLabel": "What the suggester thinks would count as solving it:",
+    "backersHeading": "Who backed or suggested it",
+    "backersNote": "Each name links to that person’s self-reported ORCID iD.",
+    "noBackers": "No one has backed this yet.",
+    "showAllNames": "Show all {total}",
+    "showFewerNames": "Show fewer",
+    "suggestionsHeading": "Suggested by signatories",
+    "alsoSuggestedHeading": "Also suggested by signatories",
 
     "rankedHeading": "Ranked list",
     "rankedIntro": "Every problem, from most to least backed: the same information as the board, in full.",

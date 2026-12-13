@@ -3,7 +3,7 @@
 A two-page companion to the Substack article.
 
 - **The proposal** (`index.html`): title, summary, the three requirements, the eleven problems, and a "Sign or suggest a problem" button.
-- **The response** (`response.html`): how many have signed, a bubble board of which problems signatories back or suggest (the 20 most-backed, with a "Show all" switch), the same information as a ranked list, and a searchable list of signatories.
+- **The response** (`response.html`): how many have signed, a bubble board of which problems signatories back or suggest (the 20 most-backed, with a "Show all" switch; tapping a circle shows who backed it by field and by name, and every approved suggestion filed under it), the same information as a ranked list, and a searchable list of signatories.
 
 Live address: **https://contofalskyr.github.io/psych-millennium-problems/**
 

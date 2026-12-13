@@ -5,6 +5,7 @@ import { loadContent, setUpChrome, el, showFatal } from './common.js';
 import { parseCsv } from './csv.js';
 import {
   isOpen, parseSignatures, parseSuggestions, buildMap, topEntries, toggleVote, hasVoted, BOARD_LIMIT,
+  backersOf, fieldBreakdown, formatBreakdown, suggestionsFor,
   sortSignatories, filterSignatories, fieldsOf,
 } from './tally.js';
 import { sizeBoard, layoutBubbles, fitLabel } from './bubbles.js';
@@ -53,7 +54,7 @@ const measureText = (text, size) => {
  */
 const state = {
   r: null, problems: [], signatories: [], suggestions: [],
-  votes: [], session: null, showAll: false, selected: null, entries: [],
+  votes: [], session: null, showAll: false, selected: null, expanded: null, entries: [],
 };
 
 const kindText = (e) => (e.kind === 'proposed' ? state.r.legendProposed : state.r.legendSuggested);
@@ -66,15 +67,64 @@ function recount() {
   if (sel) showDetail(sel);
 }
 
+const NAMES_SHOWN = 10;
+const orcidLink = (name, orcid) => el('a', { href: `https://orcid.org/${orcid}`, rel: 'noopener' }, name);
+
+/** "Who backed or suggested it": field breakdown, then names (first ten, then all). */
+function backersSection(e) {
+  const r = state.r;
+  const people = backersOf(e, state.signatories);
+  const section = el('section', { class: 'detail-section', 'aria-label': r.backersHeading });
+  section.append(el('h4', { text: r.backersHeading }));
+  if (people.length === 0) {
+    section.append(el('p', { class: 'muted' }, r.noBackers));
+    return section;
+  }
+  section.append(el('p', { class: 'breakdown' }, formatBreakdown(fieldBreakdown(people))));
+  const list = el('ul', { class: 'backers', id: `backers-${e.key.replace(/\W+/g, '-')}` });
+  const expanded = state.expanded === e.key;
+  const shown = expanded ? people : people.slice(0, NAMES_SHOWN);
+  list.append(...shown.map((p) => el('li', {}, orcidLink(p.name, p.orcid))));
+  section.append(list);
+  if (people.length > NAMES_SHOWN) {
+    const more = el('button', { type: 'button', class: 'link-button', 'aria-expanded': String(expanded), 'aria-controls': list.id },
+      expanded ? r.showFewerNames : fill(r.showAllNames, { total: fmt(people.length) }));
+    more.addEventListener('click', () => {
+      state.expanded = expanded ? null : e.key;
+      showDetail(e);
+      const target = $('map-detail').querySelector(expanded ? '.link-button' : `.backers li:nth-child(${NAMES_SHOWN + 1}) a`);
+      target?.focus();
+    });
+    section.append(el('p', {}, more));
+  }
+  section.append(el('p', { class: 'source' }, r.backersNote));
+  return section;
+}
+
+/** Every approved suggestion filed under this label, with its suggester. */
+function suggestionsSection(e) {
+  const r = state.r;
+  const items = suggestionsFor(e.key, state.suggestions, state.signatories);
+  if (items.length === 0) return null;
+  const heading = e.kind === 'proposed' ? r.alsoSuggestedHeading : r.suggestionsHeading;
+  return el('section', { class: 'detail-section', 'aria-label': heading },
+    el('h4', { text: heading }),
+    el('ol', { class: 'suggestions' }, items.map((g) => el('li', { class: 'suggestion' },
+      el('p', { class: 'suggestion-by' }, orcidLink(g.name, g.orcid)),
+      g.description ? el('p', {}, g.description) : null,
+      g.finishLine ? el('p', { class: 'finish-line' }, el('span', { class: 'label' }, r.finishLineLabel), ' ', g.finishLine) : null,
+    ))));
+}
+
 function showDetail(e) {
   const r = state.r;
   const parts = [
     el('h3', { text: e.label }),
     el('p', { class: 'detail-count' }, `Backed or suggested by ${countText(e.count, r)}. `,
       el('span', { class: `kind kind-${e.kind}` }, kindText(e))),
-    e.description ? el('p', {}, e.description) : null,
+    // The article's own description; a suggestion's texts are listed below.
+    e.kind === 'proposed' && e.description ? el('p', {}, e.description) : null,
     e.origin ? el('p', { class: 'source' }, e.origin) : null,
-    e.finishLine ? el('p', { class: 'finish-line' }, el('span', { class: 'label' }, r.finishLineLabel), ' ', e.finishLine) : null,
   ];
   if (state.session) {
     // ORCID sign-in only (see UPGRADE.md): one vote per iD per problem, undoable.
@@ -88,7 +138,9 @@ function showDetail(e) {
     });
     parts.push(el('p', {}, btn));
   }
+  parts.push(suggestionsSection(e), backersSection(e));
   $('map-detail').replaceChildren(...parts.filter(Boolean));
+  $('detail-status').textContent = `${e.label}: ${countText(e.count, r)}.`;
 }
 
 function select(key) {
