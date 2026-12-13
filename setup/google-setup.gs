@@ -29,6 +29,10 @@
  *
  * Already set up before the checks existed? Choose addChecks and click Run
  * once (Google asks you to allow connecting to ORCID).
+ *
+ * The script may only contact ORCID's public API: copy setup/appsscript.json
+ * into the project's appsscript.json (Project Settings > Show
+ * "appsscript.json" manifest file in editor). checkFetchLimit confirms it.
  */
 
 const TITLE = 'Millennium-Problems for Psychology';
@@ -268,6 +272,24 @@ function addChecks() {
   addPauseControl_(SpreadsheetApp.openById(p.getProperty('PRIVATE_ID')), form);
   checkPending();
   console.log('Checks added. Rows that are not OK are shaded red. To pause the form, untick B1 in the "Pause" tab.');
+}
+
+/**
+ * Confirms the script can reach ORCID's public API and nothing else. The
+ * limit is the "urlFetchWhitelist" in the project's appsscript.json (see
+ * setup/appsscript.json).
+ */
+function checkFetchLimit() {
+  const orcid = UrlFetchApp.fetch(ORCID_API + '0000-0002-1825-0097/record',
+    { headers: { Accept: 'application/json' }, muteHttpExceptions: true }).getResponseCode();
+  let other;
+  try {
+    UrlFetchApp.fetch('https://example.com/', { muteHttpExceptions: true });
+    other = 'REACHABLE: the limit is NOT active';
+  } catch (err) {
+    other = 'blocked, as intended (' + err.message + ')';
+  }
+  console.log('ORCID: HTTP ' + orcid + (orcid === 200 ? ' (works)' : ' (problem)') + '. example.com: ' + other);
 }
 
 /** Hourly: looks up rows not looked up yet, or where ORCID could not be reached. */

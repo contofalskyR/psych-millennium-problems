@@ -7,7 +7,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../setup/google-setup.gs', import.meta.url), 'utf8');
 const gs = vm.createContext({});
-vm.runInContext(`${source}\nthis.MARK = MARK;`, gs);
+vm.runInContext(`${source}\nthis.MARK = MARK; this.ORCID_API_FOR_TEST = ORCID_API;`, gs);
 const { orcidId_, orcidChecksumOk_, normName_, recordFacts_, nameMatch_, showsText_, lookupCells_, checkColumn_, MARK } = gs;
 
 const CARBERRY = '0000-0002-1825-0097'; // ORCID's public example record
@@ -118,4 +118,16 @@ test('nothing is ever approved automatically', () => {
   const writes = source.split('\n').filter((l) => /c\.(sig|sug)\b/.test(l) && /\.setValues?\(/.test(l));
   assert.deepEqual(writes, []);
   assert.ok(!/setValue\(\s*true\s*\)/.test(source) && !/\[\s*true\s*\]/.test(source));
+});
+
+test('the script may only contact ORCID: manifest limit and every fetch', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../setup/appsscript.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.urlFetchWhitelist, ['https://pub.orcid.org/']);
+  assert.equal(manifest.runtimeVersion, 'V8');
+  assert.equal(gs.ORCID_API_FOR_TEST, 'https://pub.orcid.org/v3.0/');
+  // Every fetch goes to ORCID_API, except the deliberate example.com probe in checkFetchLimit.
+  const fetches = source.match(/UrlFetchApp\.fetch(All)?\([^)]*/g);
+  for (const f of fetches) assert.ok(/ORCID_API|batch\.map|example\.com/.test(f), f);
+  const urls = source.match(/url:\s*[^,]+/g) || [];
+  for (const u of urls) assert.ok(u.includes('ORCID_API'), u);
 });

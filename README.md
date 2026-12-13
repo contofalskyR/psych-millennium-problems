@@ -80,6 +80,8 @@ In the private spreadsheet, columns A–L are the form answers. You use three ex
 - **M "Signature approved"** and **N "Suggestion approved"** are tick boxes.
 - **O "Map label"** is filled in automatically with the signer's short name, and you can edit it.
 
+The script may only contact ORCID's public API (`https://pub.orcid.org/`), set by `urlFetchWhitelist` in its manifest (`setup/appsscript.json`). Running `checkFetchLimit` confirms it: ORCID works, any other address is blocked.
+
 Four more columns are filled in by the script; you only read them. They are **P "ORCID name"**, **Q "Name matches"**, **R "ORCID shows"** and **S "Check"** (see *Approving* below). A **Pause** tab holds the tick box that opens and closes the form.
 
 If you ever need the setup links again:
