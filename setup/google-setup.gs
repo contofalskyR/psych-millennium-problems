@@ -62,9 +62,11 @@ const CONSENT = 'Show my name, affiliation, field and ORCID iD publicly: as a si
 const SIGN_YES = 'Yes, list me as a signatory';
 const SIGN_NO = 'No, I only want to suggest a problem';
 const SIGNS_HELP = 'Already signed and only adding a suggestion? Choose No. Your signature stays.';
+const ANSWER_MAX = 1000; // characters; the form refuses longer answers
 const ANSWER_HELP = 'Optional for signatories. Name one problem from the list or your own field. '
-  + 'In one to three sentences, describe the evidence that would convince you. '
+  + 'In one to three sentences, describe the evidence that would convince you. Up to 1,000 characters. '
   + 'Your answer stays private unless you check the box below and I approve it.';
+const ANSWER_TOO_LONG = 'Please keep your answer to 1,000 characters or fewer.';
 const ANSWER_OPT_IN = 'I agree to have this answer published under my name on the response page '
   + 'and in the public spreadsheet after review.';
 const COL_ANSWER = 'Answer approved';
@@ -92,7 +94,7 @@ const Q = {
   signs: 'Do you sign this proposal?',
   consent: 'Consent',
   backed: 'Which of these problems would you back?',
-  answer: 'What would another researcher have to demonstrate to convince you that a fundamental problem in your field had been solved?',
+  answer: 'What would another researcher have to demonstrate for you to concede that a fundamental problem in your area of expertise had been solved?',
   shareAnswer: 'Share my answer publicly (optional)',
   shortName: 'Short name for your problem',
   description: 'Description',
@@ -569,7 +571,8 @@ function ensureSignatoryItems_(form) {
   const paragraph = find(Q.answer);
   const permission = find(Q.shareAnswer);
   const answer = paragraph ? paragraph.asParagraphTextItem() : form.addParagraphTextItem().setTitle(Q.answer);
-  answer.setHelpText(ANSWER_HELP).setRequired(false);
+  answer.setHelpText(ANSWER_HELP).setRequired(false).setValidation(FormApp.createParagraphTextValidation()
+    .requireTextLengthLessThanOrEqualTo(ANSWER_MAX).setHelpText(ANSWER_TOO_LONG).build());
   const share = permission ? permission.asCheckboxItem() : form.addCheckboxItem().setTitle(Q.shareAnswer);
   share.setChoiceValues([ANSWER_OPT_IN]).setRequired(false);
   const after = (item, anchor) => {

@@ -108,6 +108,7 @@ test('installing twice puts one optional paragraph and unchecked permission befo
       setTitle(value) { this.title = value; return this; }, setHelpText(value) { this.help = value; return this; },
       setChoiceValues(value) { this.choices = [...value]; return this; },
       setRequired(value) { this.required = value; return this; },
+      setValidation(value) { this.validation = value; return this; },
       asParagraphTextItem() { assert.equal(type, 'paragraph'); return this; },
       asCheckboxItem() { assert.equal(type, 'checkbox'); return this; },
     };
@@ -118,6 +119,11 @@ test('installing twice puts one optional paragraph and unchecked permission befo
     getItems: () => [...items], addParagraphTextItem: () => add('paragraph'), addCheckboxItem: () => add('checkbox'),
     moveItem: (from, to) => items.splice(to, 0, items.splice(from, 1)[0]),
   };
+  gs.FormApp = { createParagraphTextValidation: () => {
+    const v = {};
+    return { requireTextLengthLessThanOrEqualTo(n) { v.max = n; return this; },
+      setHelpText(t) { v.error = t; return this; }, build: () => v };
+  } };
   add('radio', Q.signs);
   add('checkbox', Q.backed);
   add('section', 'Suggest a problem');
@@ -129,6 +135,10 @@ test('installing twice puts one optional paragraph and unchecked permission befo
   assert.equal(items[3].required, false);
   assert.deepEqual(items[3].choices, [ANSWER_OPT_IN]);
   assert.match(items[2].help, /private/);
+  // The answer is capped at 1,000 characters on the form, and the help text says so.
+  assert.equal(items[2].validation.max, 1000);
+  assert.match(items[2].help, /Up to 1,000 characters\./);
+  assert.match(items[2].validation.error, /1,000 characters/);
   assert.match(ANSWER_OPT_IN, /public spreadsheet/);
   assert.ok(content.response.answerHeading);
 });
@@ -158,4 +168,17 @@ test('the review column survives a rerun and slow form updates, without writing 
   assert.deepEqual(validations, [[2, max, 100, 1, 'checkbox'], [2, max, 100, 1, 'checkbox']]);
   head.push(COL_ANSWER);
   assert.throws(() => gs.ensureAnswerReview_(sheet), /Duplicate/);
+});
+
+test('the question and the site text read as agreed', () => {
+  assert.equal(Q.answer, 'What would another researcher have to demonstrate for you to concede that a fundamental problem '
+    + 'in your area of expertise had been solved?');
+  assert.ok(Q.answer.length <= 500, 'fits a Google Forms question title');
+  const privacy = content.privacy.paragraphs;
+  assert.match(privacy[0], /^What is collected: /);
+  assert.match(privacy[0], /describe what would convince you/);
+  assert.match(content.proposal.signText, /You can also tell me what evidence/);
+  // First person singular throughout: the site is one researcher's project.
+  const all = JSON.stringify(content);
+  assert.ok(!/\b(tell us|contact us|email us)\b/i.test(all), 'no "us" where "me" is meant');
 });
