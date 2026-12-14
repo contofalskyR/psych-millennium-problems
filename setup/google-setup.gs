@@ -124,7 +124,9 @@ const ORCID_API = 'https://pub.orcid.org/v3.0/';
 const LOOKUPS_PER_RUN = 300;
 
 // Wording that can be refreshed later with refreshWording().
-const CONFIRMATION = 'Thank you for taking part. Your name will appear on the site after a short review, usually within a day.';
+const SITE_URL = 'https://contofalskyr.github.io/psych-millennium-problems/';
+const CONFIRMATION = 'Thank you for taking part. Your name will appear on the site after a short review, usually within a day.\n'
+  + 'Know someone who should see this? Share it: ' + SITE_URL;
 const ORCID_HELP = 'Your ORCID iD is the 16-digit number shown under your name when you sign in at https://orcid.org. '
   + 'No iD yet? Creating one is free and takes about two minutes: https://orcid.org/register. '
   + 'Format: 0000-0000-0000-0000.';

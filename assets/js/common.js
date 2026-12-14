@@ -4,6 +4,7 @@
 
 import { isOpen } from './tally.js';
 import { signinReady } from './signin.js';
+import { shareLinks, offerDeviceShare } from './share.js';
 import { parseCsv } from './csv.js';
 
 export async function loadContent() {
@@ -62,6 +63,8 @@ export function setUpChrome(content) {
     if (isHttps(settings.ARTICLE_URL)) { a.href = settings.ARTICLE_URL.trim(); a.hidden = false; } else { a.hidden = true; }
   });
 
+  setUpShare(content);
+
   const privacy = document.getElementById('privacy');
   if (privacy && content.privacy) {
     privacy.replaceChildren(
@@ -96,4 +99,42 @@ function withEmail(text, email) {
 export function showFatal(message) {
   const main = document.getElementById('main');
   if (main) main.append(el('p', { class: 'status error', role: 'alert' }, message));
+}
+
+/** Fills every [data-share="proposal"|"response"] row. The address shared is the page's canonical one. */
+function setUpShare(content) {
+  const t = content.share;
+  const canonical = document.querySelector('link[rel="canonical"]');
+  if (!t || !canonical) return;
+  const url = canonical.href;
+  document.querySelectorAll('[data-share]').forEach((box) => {
+    const text = box.dataset.share === 'response' ? t.responseText : t.proposalText;
+    const status = el('span', { class: 'share-status', role: 'status' });
+    const items = shareLinks({ url, text, subject: t.emailSubject }).map((l) => el('li', {},
+      el('a', {
+        href: l.href, class: `share-link share-${l.key}`, rel: 'noopener noreferrer',
+        target: l.key === 'email' ? null : '_blank',
+      }, l.label, l.key === 'email' ? null : el('span', { class: 'visually-hidden' }, ` ${t.newTab}`))));
+    const copy = el('button', { type: 'button', class: 'share-link share-copy' }, t.copy);
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        status.textContent = t.copied;
+      } catch {
+        status.replaceChildren(`${t.copyFailed} `, el('span', { class: 'share-url' }, url));
+      }
+    });
+    items.push(el('li', {}, copy));
+    if (offerDeviceShare(navigator, window.matchMedia)) {
+      const device = el('button', { type: 'button', class: 'share-link share-device' }, t.device);
+      device.addEventListener('click', () => {
+        navigator.share({ title: document.title, text, url }).catch(() => {}); // cancelled: nothing to do
+      });
+      items.unshift(el('li', {}, device));
+    }
+    // The label sits in the same row as the links; screen readers get it once, as the list's name.
+    items.unshift(el('li', { class: 'share-label', 'aria-hidden': 'true' }, t.label));
+    box.replaceChildren(el('ul', { class: 'share-list', role: 'list', 'aria-label': t.label.replace(/:$/, '') }, items), status);
+    box.hidden = false;
+  });
 }

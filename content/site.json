@@ -193,5 +193,16 @@
     "notReady": "Sign-in with ORCID isn’t available yet. You can type your iD instead.",
     "tryAgain": "Try again",
     "typeInstead": "Type my iD instead"
+  },
+  "share": {
+    "label": "Share:",
+    "proposalText": "What are psychology's Millennium Problems? A proposed list of eleven, open for signatures and suggestions:",
+    "responseText": "Who has signed, and which problems they back:",
+    "emailSubject": "Suggesting Millennium-Problems for Psychology",
+    "copy": "Copy link",
+    "copied": "Link copied.",
+    "copyFailed": "Couldn’t copy automatically. The link is:",
+    "device": "Share…",
+    "newTab": "(opens in a new tab)"
   }
 }
