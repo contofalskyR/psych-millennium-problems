@@ -6,14 +6,14 @@
     "SIGNATURES_CSV_URL": "https://docs.google.com/spreadsheets/d/1j6o6WdgjYGaXSdXLQxDotaWWYdeWQs0-cgbxem9L1yk/export?format=csv&gid=0",
     "SUGGESTIONS_CSV_URL": "https://docs.google.com/spreadsheets/d/1j6o6WdgjYGaXSdXLQxDotaWWYdeWQs0-cgbxem9L1yk/export?format=csv&gid=1565721404",
     "REMOVAL_EMAIL": "robert.contofalsky@gmail.com",
-    "ORCID_CLIENT_ID": "",
-    "ORCID_SIGNIN_URL": "",
+    "ORCID_CLIENT_ID": "APP-I81VQM2W99LPX3NS",
+    "ORCID_SIGNIN_URL": "https://script.google.com/macros/s/AKfycbyZJtSLolpAEX60_peQAI61lleGuhGIIFVnvsI3XAPqPj80o9rSzT4u7Epz2UrPRlboOw/exec",
     "ORCID_REDIRECT_URI": "https://contofalskyr.github.io/psych-millennium-problems/signin.html",
     "FORM_PREFILL": {
-      "url": "",
-      "name": "",
-      "orcid": "",
-      "code": ""
+      "url": "https://docs.google.com/forms/d/e/1FAIpQLSeHpKlCqAc3rTYU9X8e_PGPqK8K9cTWVMtjJol9Wd18JOvOqg/viewform",
+      "name": "entry.129160239",
+      "orcid": "entry.1178693979",
+      "code": "entry.2032096096"
     },
     "_notes": "ARTICLE_URL: your Substack link; the 'Read the article' link stays hidden while it is empty. FORM_URL: the Google Form's share link. SIGNATURES_CSV_URL and SUGGESTIONS_CSV_URL: the CSV links of the two tabs of the public-data spreadsheet, as printed by setup/google-setup.gs. Until FORM_URL and both CSV links are filled in, the site hides the Sign button, says 'Signatures open soon' and shows the eleven problems at zero. REMOVAL_EMAIL: shown in the privacy note. ORCID sign-in stays off until ORCID_CLIENT_ID (from orcid.org Developer tools; public, not the secret), ORCID_SIGNIN_URL (the sign-in endpoint's web app address, ending /exec) and FORM_PREFILL (printed by addSignIn in the main script) are all filled in. ORCID_REDIRECT_URI must match the address registered with ORCID and the endpoint's ORCID_REDIRECT_URI exactly. The client SECRET never goes in this file: it lives only in the endpoint's Script properties."
   },

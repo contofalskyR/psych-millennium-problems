@@ -1,6 +1,6 @@
 # Optional ORCID sign-in
 
-**Status: built on the `orcid-signin` branch and waiting for review. It is not live.** Merging this branch changes nothing on the site until the settings below are filled in: with them blank, the Sign button, the privacy note and the list look exactly as they do today. (`UPGRADE.md` describes a larger, separate move away from Google Forms; this is not that.)
+**Status: live since 14 December 2026.** The endpoint is the Apps Script project "Millennium-Problems ORCID sign-in endpoint (public web address)", bound to the private spreadsheet; its address is `ORCID_SIGNIN_URL` in `content/site.json`. To switch sign-in off, empty that setting (see below). (`UPGRADE.md` describes a larger, separate move away from Google Forms; this is not that.)
 
 ## What it does
 

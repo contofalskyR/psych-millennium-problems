@@ -18,10 +18,17 @@ const READY = {
 };
 const CARBERRY = '0000-0002-1825-0097';
 
-test('sign-in stays off as published: the settings are blank until it is switched on', () => {
-  assert.equal(signinReady(content.settings), false);
-  assert.equal(content.settings.ORCID_REDIRECT_URI, 'https://contofalskyr.github.io/psych-millennium-problems/signin.html');
-  assert.equal(signinReady(READY), true);
+test('the published sign-in settings are complete and point only at ORCID, the endpoint and the form', () => {
+  const st = content.settings;
+  assert.equal(signinReady(st), true);
+  assert.equal(st.ORCID_REDIRECT_URI, 'https://contofalskyr.github.io/psych-millennium-problems/signin.html');
+  assert.match(st.ORCID_SIGNIN_URL, /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/);
+  // Pre-fill goes to the same form the plain Sign button opens, with the name, iD and code questions.
+  assert.equal(st.FORM_PREFILL.url, 'https://docs.google.com/forms/d/e/1FAIpQLSeHpKlCqAc3rTYU9X8e_PGPqK8K9cTWVMtjJol9Wd18JOvOqg/viewform');
+  assert.deepEqual([st.FORM_PREFILL.name, st.FORM_PREFILL.orcid], ['entry.129160239', 'entry.1178693979']);
+  assert.notEqual(st.FORM_PREFILL.code, st.FORM_PREFILL.name);
+  // Emptying ORCID_SIGNIN_URL switches sign-in off again.
+  assert.equal(signinReady({ ...st, ORCID_SIGNIN_URL: '' }), false);
 });
 
 test('sign-in needs every setting, each well-formed', () => {
