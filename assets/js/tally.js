@@ -46,6 +46,7 @@ const SIGNATURE_COLUMNS = {
   orcid: ['orcid id', 'orcid'],
   backed: ['problems backed', 'which of these problems would you back'],
   signs: ['signs', 'do you sign this proposal'],
+  verified: ['verified'],
 };
 const SUGGESTION_COLUMNS = {
   orcid: ['orcid id', 'orcid'],
@@ -115,6 +116,8 @@ export function parseSignatures(rows, problems) {
       field: get(row, 'field'),
       orcid: check.id,
       signs,
+      // Yes only when this row came through ORCID sign-in (decided by the private sheet's script).
+      verified: labelKey(get(row, 'verified')) === 'yes',
       backed: signs ? parseBacked(get(row, 'backed'), problems) : [], // non-signers back nothing
     });
   }

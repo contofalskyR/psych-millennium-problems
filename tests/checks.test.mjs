@@ -7,9 +7,9 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../setup/google-setup.gs', import.meta.url), 'utf8');
 const gs = vm.createContext({});
-vm.runInContext(`${source}\nthis.MARK = MARK; this.ORCID_API_FOR_TEST = ORCID_API; this.Q = Q; this.SIGN_YES = SIGN_YES; this.SIGN_NO = SIGN_NO;`, gs);
+vm.runInContext(`${source}\nthis.MARK = MARK; this.ORCID_API_FOR_TEST = ORCID_API; this.Q = Q; this.SIGN_YES = SIGN_YES; this.SIGN_NO = SIGN_NO; this.COL_SIGNED_IN = COL_SIGNED_IN; this.SIGNIN_CODE_PATTERN = SIGNIN_CODE_PATTERN;`, gs);
 const { orcidId_, orcidChecksumOk_, normName_, recordFacts_, nameMatch_, showsText_, lookupCells_, checkColumn_, MARK,
-  signs_, publicRows_, Q, SIGN_YES, SIGN_NO } = gs;
+  signs_, publicRows_, Q, SIGN_YES, SIGN_NO, signinStatus_, signinNameMatch_, signinEntries_ } = gs;
 
 const CARBERRY = '0000-0002-1825-0097'; // ORCID's public example record
 const record = ({ given = 'Josiah', family = 'Carberry', credit, others = [], emp = 2, edu = 0, works = 6 } = {}) => ({
@@ -147,7 +147,8 @@ test('the script may only contact ORCID: manifest limit and every fetch', () => 
   // Every fetch goes to ORCID_API, except the deliberate example.com probe in checkFetchLimit.
   const fetches = source.match(/UrlFetchApp\.fetch(All)?\([^)]*/g);
   for (const f of fetches) assert.ok(/ORCID_API|batch\.map|example\.com/.test(f), f);
-  const urls = source.match(/url:\s*[^,]+/g) || [];
+  // Requests built for fetchAll ({ url: … }); prefillDetails_ only splits a form address.
+  const urls = (source.match(/url:\s*[^,]+/g) || []).filter((u) => !u.startsWith('url: url.split'));
   for (const u of urls) assert.ok(u.includes('ORCID_API'), u);
 });
 
@@ -181,10 +182,10 @@ test('public tabs: who is published, and with which columns', () => {
     response({ name: 'Yes, suggestion only ticked', orcid: '0000-0002-7183-4567', short: 'Half Ticked', sug: true }),
   ]));
   assert.deepEqual(sigs, [
-    ['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed', 'Signs'],
-    ['Signed only', 'Uni', 'Social', '0000-0002-1825-0097', 'Consciousness', 'Yes'],
-    ['Signed and suggested', 'Uni', 'Social', '0000-0001-5109-3700', 'Consciousness', 'Yes'],
-    ['Suggested only', 'Uni', 'Social', '0000-0002-1694-233X', '', 'No'],
+    ['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed', 'Signs', 'Verified'],
+    ['Signed only', 'Uni', 'Social', '0000-0002-1825-0097', 'Consciousness', 'Yes', 'No'],
+    ['Signed and suggested', 'Uni', 'Social', '0000-0001-5109-3700', 'Consciousness', 'Yes', 'No'],
+    ['Suggested only', 'Uni', 'Social', '0000-0002-1694-233X', '', 'No', 'No'],
   ], 'a non-signer\'s "problems backed" answer is never published');
   assert.deepEqual(sugs, [
     ['ORCID iD', 'Map label', 'Description', 'What would count as solving it'],
@@ -200,7 +201,7 @@ test('public tabs: who is published, and with which columns', () => {
 test('public tabs: a sheet from before the question existed counts everyone as signing', () => {
   const head = HEAD.filter((h) => h !== Q.signs);
   const row = response({ name: 'Early', orcid: '0000-0002-1825-0097', sig: true }).filter((_, i) => HEAD[i] !== Q.signs);
-  assert.deepEqual(plain(publicRows_([head, row])).sigs[1], ['Early', 'Uni', 'Social', '0000-0002-1825-0097', 'Consciousness', 'Yes']);
+  assert.deepEqual(plain(publicRows_([head, row])).sigs[1], ['Early', 'Uni', 'Social', '0000-0002-1825-0097', 'Consciousness', 'Yes', 'No']);
 });
 
 test('check column: someone who neither signs nor suggests is flagged', () => {
@@ -225,5 +226,90 @@ test('signed, then No, with the signed row unticked: only the No row is publishe
     response({ name: 'Josiah Carberry', orcid: CARBERRY, backed: 'Consciousness, Morality', sig: false }),
     response({ name: 'Josiah Carberry', orcid: CARBERRY, signs: SIGN_NO, backed: 'Intelligence', short: 'Dream Function', sug: true }),
   ]));
-  assert.deepEqual(sigs.slice(1), [['Josiah Carberry', 'Uni', 'Social', CARBERRY, '', 'No']]);
+  assert.deepEqual(sigs.slice(1), [['Josiah Carberry', 'Uni', 'Social', CARBERRY, '', 'No', 'No']]);
+});
+
+// ---------------------------------------------------- ORCID sign-in ---
+
+const T0 = Date.parse('2026-12-14T10:00:00Z');
+const entry = (over = {}) => ({ fingerprint: 'f1', orcid: CARBERRY, name: 'Josiah Carberry', expires: T0 + 7200000, usedRow: 0, sheetRow: 2, ...over });
+const submitted = (over = {}) => ({ fingerprint: 'f1', orcid: CARBERRY, name: 'Josiah Carberry', submittedAt: T0 + 600000, row: 5, ...over });
+const status = (row, entries = [entry()]) => signinStatus_(row, entries).status;
+
+test('Signed in with ORCID: Yes only for a known, unexpired, unused code, the same iD and a matching name', () => {
+  assert.equal(status(submitted()), 'Yes');
+  assert.equal(status(submitted({ name: 'J. Carberry' })), 'Yes', 'Partly counts');
+  assert.equal(status(submitted({ name: 'carberry josiah' })), 'Yes');
+  assert.equal(status(submitted({ orcid: `https://orcid.org/${CARBERRY}` })), 'Yes', 'same iD written as a link');
+  assert.equal(status(submitted(), [entry({ usedRow: 5 })]), 'Yes', 'the row that used it, checked again');
+});
+
+test('Signed in with ORCID: says why when it is not Yes', () => {
+  assert.equal(status(submitted({ fingerprint: '' })), 'No: iD typed, not signed in');
+  assert.equal(status(submitted({ fingerprint: 'made-up' })), 'No: sign-in code unknown or expired');
+  assert.equal(status(submitted(), []), 'No: sign-in code unknown or expired', 'entry already deleted');
+  assert.equal(status(submitted({ submittedAt: T0 + 7200001 })), 'No: sign-in code expired');
+  assert.equal(status(submitted(), [entry({ usedRow: 3 })]), 'No: sign-in code already used in row 3');
+  assert.equal(status(submitted({ orcid: '0000-0001-5109-3700' })), 'No: iD changed after sign-in');
+  assert.equal(status(submitted({ name: 'Someone Else' })), 'No: name typed differs from the name ORCID returned (Josiah Carberry)');
+  assert.equal(status(submitted(), [entry({ name: '' })]), 'No: ORCID did not share a name at sign-in');
+  assert.equal(status(submitted(), [entry({ expires: NaN })]), 'No: sign-in code expired', 'unreadable expiry is not trusted');
+});
+
+test('the name check uses the existing name test against ORCID\'s single name string', () => {
+  assert.equal(signinNameMatch_('Josiah Carberry', 'Josiah Carberry'), 'Yes');
+  assert.equal(signinNameMatch_('JOSIAH CÁRBERRY', 'Josiah Carberry'), 'Yes', 'case and accents ignored');
+  assert.equal(signinNameMatch_('J Carberry', 'Josiah Carberry'), 'Partly');
+  assert.equal(signinNameMatch_('Josiah Smith', 'Josiah Carberry'), 'No');
+  assert.equal(signinNameMatch_('', 'Josiah Carberry'), 'No');
+});
+
+test('Sign-ins tab rows are read back as entries (plain text as the endpoint writes it)', () => {
+  const [e] = signinEntries_([
+    ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row'],
+    ['abc', CARBERRY, 'Josiah Carberry', '2026-12-14T10:00:00.000Z', '2026-12-14T12:00:00.000Z', ''],
+  ]);
+  assert.deepEqual(plain(e), { fingerprint: 'abc', orcid: CARBERRY, name: 'Josiah Carberry', expires: T0 + 7200000, usedRow: 0, sheetRow: 2 });
+});
+
+test('the sign-in code question only accepts what the endpoint issues', () => {
+  const re = new RegExp(gs.SIGNIN_CODE_PATTERN);
+  assert.ok(re.test('0123456789abcdef0123456789abcdef'));
+  for (const bad of ['', '0123456789ABCDEF0123456789ABCDEF', '0123', 'x'.repeat(32)]) assert.ok(!re.test(bad), bad);
+});
+
+test('public tab: Verified is Yes only when "Signed in with ORCID" says Yes, and the code never leaves', () => {
+  const head = [...HEAD, Q.signinCode, gs.COL_SIGNED_IN];
+  const row = (name, orcid, code, signedIn) => [...response({ name, orcid, sig: true }), code, signedIn];
+  const { sigs } = plain(publicRows_([head,
+    row('Signed in', CARBERRY, '0123456789abcdef0123456789abcdef', 'Yes'),
+    row('Typed', '0000-0001-5109-3700', '', 'No: iD typed, not signed in'),
+    row('Changed', '0000-0002-1694-233X', 'fedcba9876543210fedcba9876543210', 'No: iD changed after sign-in'),
+  ]));
+  assert.deepEqual(sigs.map((r) => r[6]), ['Verified', 'Yes', 'No', 'No']);
+  const published = JSON.stringify(sigs);
+  for (const secret of ['0123456789abcdef', 'fedcba9876543210', 'not signed in', 'changed after']) {
+    assert.ok(!published.includes(secret), secret);
+  }
+});
+
+test('Check warns when a typed row would add to or replace a verified signature', () => {
+  const base = { orcid: CARBERRY, orcidName: 'Josiah Carberry', match: 'Yes', shows: 'Yes: 6 works', backed: 2 };
+  const yes = (approved, verified) => ({ ...base, approved, signs: true, suggests: false, verified });
+  const no = (approved, verified) => ({ ...base, approved, signs: false, suggests: true, verified });
+  assert.deepEqual(plain(checkColumn_([yes(true, true), no(false, false)])), ['OK',
+    'already signed in row 2: approving this adds the suggestion and keeps the signature; '
+    + 'this suggestion did not come through ORCID sign-in, but the signature in row 2 did']);
+  assert.deepEqual(plain(checkColumn_([yes(true, true), no(false, true)])), ['OK',
+    'already signed in row 2: approving this adds the suggestion and keeps the signature'], 'signed in both times: no warning');
+  assert.deepEqual(plain(checkColumn_([yes(true, true), yes(false, false)])), ['OK',
+    'replaces row 2 (row 2 backs 2 problems, this row backs 2 problems); '
+    + 'row 2 was verified by ORCID sign-in and this row was not: approving it shows them as self-reported']);
+  assert.deepEqual(plain(checkColumn_([yes(true, false), yes(false, false)])), ['OK',
+    'replaces row 2 (row 2 backs 2 problems, this row backs 2 problems)'], 'neither verified: no extra warning');
+});
+
+test('a typed row with nothing else wrong still says OK: it can be approved as self-reported', () => {
+  const r = { orcid: CARBERRY, approved: false, orcidName: 'Josiah Carberry', match: 'Yes', shows: 'Yes: 6 works', signs: true, verified: false };
+  assert.deepEqual(plain(checkColumn_([r])), ['OK']);
 });

@@ -302,3 +302,14 @@ ol.requirements, ol.problems { padding-left: 1.75rem; }
 .sig-did li { margin: 0.1rem 0; }
 .did-label { font-family: var(--sans); font-weight: 600; font-size: 0.9rem; }
 #nonsigners { margin-top: 2rem; }
+
+/* ORCID sign-in */
+.sig-verified { color: var(--text); }
+.verified-mark { color: var(--accent); font-weight: 700; }
+.signin-status { font-family: var(--sans); font-size: 1.1rem; }
+.signin-status.busy::after { content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-left: 0.6em;
+  vertical-align: -0.1em; border: 2px solid var(--rule); border-top-color: var(--accent); border-radius: 50%;
+  animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .signin-status.busy::after { animation: none; } }
+.type-instead { font-weight: 600; white-space: nowrap; }

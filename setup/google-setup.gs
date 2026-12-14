@@ -67,6 +67,8 @@ const FORM_DESCRIPTION = 'Sign the proposal for Millennium-style problems in psy
 const BACKED_HELP = 'Skip this if you are only suggesting a problem: it is ignored unless you sign.';
 const SUGGEST_TITLE = 'Suggest a problem';
 const SUGGEST_HELP = 'Optional if you sign. If you are not signing, this is the part that counts.';
+const SIGNIN_CODE_HELP = 'Filled in automatically when you sign in with ORCID. Leave it blank if you typed your iD.';
+const SIGNIN_CODE_PATTERN = '^\\s*[0-9a-f]{32}\\s*$';
 
 // Question titles. These become the response sheet's column headers.
 const Q = {
@@ -75,6 +77,7 @@ const Q = {
   field: 'Field',
   stage: 'Career stage',
   orcid: 'ORCID iD',
+  signinCode: 'ORCID sign-in code',
   signs: 'Do you sign this proposal?',
   consent: 'Consent',
   backed: 'Which of these problems would you back?',
@@ -91,6 +94,12 @@ const COL_MATCH = 'Name matches';
 const COL_SHOWS = 'ORCID shows';
 const COL_CHECK = 'Check';
 const CHECK_COLUMNS = [COL_ORCID_NAME, COL_MATCH, COL_SHOWS, COL_CHECK];
+const COL_SIGNED_IN = 'Signed in with ORCID';
+const NOTE_SIGNED_IN = 'Yes only if this response came through ORCID sign-in: its sign-in code is genuine, unexpired and '
+  + 'not used before, the iD was not changed, and the name typed matches the name ORCID returned (Yes or Partly). '
+  + 'Otherwise it says why. Advice only: a "No" row can still be approved, and shows on the site as self-reported.';
+const SIGNIN_TAB = 'Sign-ins'; // written by the separate sign-in endpoint (setup/signin-endpoint.gs)
+const SIGNIN_HEADERS = ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row'];
 const CHECK_NOTES = [
   'Filled in by the script from the public ORCID record of the iD typed in the form.',
   'Yes, Partly or No: the name typed in the form against the ORCID record, ignoring case, accents and punctuation.',
@@ -161,6 +170,7 @@ function setUp() {
     .setValidation(FormApp.createTextValidation()
       .setHelpText('Please enter your ORCID iD with dashes, like 0000-0002-1825-0097.')
       .requireTextMatchesPattern(ORCID_PATTERN).build());
+  addSigninCodeItem_(form);
   form.addMultipleChoiceItem().setTitle(Q.signs).setHelpText(SIGNS_HELP).setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
   form.addCheckboxItem().setTitle(Q.consent).setChoiceValues([CONSENT]).setRequired(true);
   form.addCheckboxItem().setTitle(Q.backed).setHelpText(BACKED_HELP).setChoiceValues(PROBLEMS).setRequired(false);
@@ -256,6 +266,7 @@ function refreshWording() {
     if (title === Q.consent) { item.asCheckboxItem().setChoiceValues([CONSENT]); changed++; }
     if (title === Q.backed) { item.setHelpText(BACKED_HELP); changed++; }
     if (title === Q.signs) { item.setHelpText(SIGNS_HELP); changed++; }
+    if (title === Q.signinCode) { item.setHelpText(SIGNIN_CODE_HELP); changed++; }
     if (item.getType() === FormApp.ItemType.SECTION_HEADER && title.indexOf('Suggest a problem') === 0) {
       item.setTitle(SUGGEST_TITLE).setHelpText(SUGGEST_HELP); changed++;
     }
@@ -299,6 +310,178 @@ function addSignQuestion() {
   syncPublic();
   refreshChecks();
   console.log('Done. Earlier responses, which never saw the question, count as signing.');
+}
+
+// ---------------------------------------------------- ORCID sign-in ---
+//
+// The site's "Sign in with ORCID" sends people through ORCID and a separate,
+// small endpoint (setup/signin-endpoint.gs), which writes a fingerprint of a
+// one-time sign-in code to the "Sign-ins" tab and pre-fills the form with
+// the name, iD and code. Here each submitted row is compared with that tab,
+// once, and the result goes in "Signed in with ORCID". Advice only.
+
+/**
+ * Run once when switching ORCID sign-in on (not before the code review is
+ * done): adds the "ORCID sign-in code" question under ORCID iD, the "Signed
+ * in with ORCID" column and the Sign-ins tab, marks earlier rows as typed,
+ * and prints the pre-fill details the site needs. Safe to run again.
+ */
+function addSignIn() {
+  const p = PropertiesService.getScriptProperties();
+  const form = FormApp.openById(p.getProperty('FORM_ID'));
+  if (!form.getItems().some((item) => item.getTitle() === Q.signinCode)) {
+    const item = addSigninCodeItem_(form);
+    const orcidItem = form.getItems().find((x) => x.getTitle() === Q.orcid);
+    if (orcidItem) form.moveItem(item.getIndex(), orcidItem.getIndex() + 1);
+    console.log('Added the question "' + Q.signinCode + '".');
+  }
+  const ss = SpreadsheetApp.openById(p.getProperty('PRIVATE_ID'));
+  if (!ss.getSheetByName(SIGNIN_TAB)) {
+    const tab = ss.insertSheet(SIGNIN_TAB);
+    tab.getRange(1, 1, 1, SIGNIN_HEADERS.length).setValues([SIGNIN_HEADERS]).setFontWeight('bold');
+    tab.setFrozenRows(1);
+  }
+  const sheet = responsesSheet_();
+  let head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
+  for (let i = 0; i < 10 && head.indexOf(Q.signinCode) < 0; i++) {
+    Utilities.sleep(1000);
+    head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
+  }
+  if (head.indexOf(COL_SIGNED_IN) < 0) {
+    const col = sheet.getLastColumn() + 1;
+    sheet.getRange(1, col).setValue(COL_SIGNED_IN).setNote(NOTE_SIGNED_IN)
+      .setBackground('#e3ebf6').setFontColor('#1c1c1c').setFontWeight('bold').setWrap(true);
+  }
+  const values = sheet.getDataRange().getValues();
+  const c = columns_(values[0]);
+  const unmarked = [];
+  values.slice(1).forEach((row, i) => {
+    if (String(row[c.orcid]).trim() && String(row[c.signedIn]).trim() === '') unmarked.push(i + 2);
+  });
+  markSignins_(sheet, c, unmarked);
+  syncPublic();
+  refreshChecks();
+  console.log('Pre-fill details for content/site.json (FORM_PREFILL): ' + JSON.stringify(prefillDetails_(form)));
+}
+
+function addSigninCodeItem_(form) {
+  return form.addTextItem().setTitle(Q.signinCode).setHelpText(SIGNIN_CODE_HELP).setRequired(false)
+    .setValidation(FormApp.createTextValidation()
+      .setHelpText('This code is filled in by ORCID sign-in. Clear it if you typed your iD yourself.')
+      .requireTextMatchesPattern(SIGNIN_CODE_PATTERN).build());
+}
+
+/** The form's pre-fill address and the entry numbers of Name, ORCID iD and the sign-in code. */
+function prefillDetails_(form) {
+  const items = form.getItems();
+  const find = (title) => items.find((x) => x.getTitle() === title).asTextItem();
+  const r = form.createResponse()
+    .withItemResponse(find(Q.name).createResponse('NAME'))
+    .withItemResponse(find(Q.orcid).createResponse('0000-0002-1825-0097'))
+    .withItemResponse(find(Q.signinCode).createResponse('0123456789abcdef0123456789abcdef'));
+  const url = r.toPrefilledUrl();
+  const entry = (value) => (url.match(new RegExp('entry\\.(\\d+)=' + value)) || [])[1] || '';
+  return {
+    url: url.split('?')[0],
+    name: 'entry.' + entry('NAME'),
+    orcid: 'entry.' + entry('0000-0002-1825-0097'),
+    code: 'entry.' + entry('0123456789abcdef0123456789abcdef'),
+  };
+}
+
+/** Compares the given rows with the Sign-ins tab and writes "Signed in with ORCID". Each code works once. */
+function markSignins_(sheet, c, rowNumbers) {
+  if (c.signedIn < 0 || !rowNumbers.length) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return; // checkPending fills in anything left blank
+  try {
+    const tab = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('PRIVATE_ID'))
+      .getSheetByName(SIGNIN_TAB);
+    const entryValues = tab ? tab.getDataRange().getValues() : [SIGNIN_HEADERS];
+    const entries = signinEntries_(entryValues);
+    const width = sheet.getLastColumn();
+    rowNumbers.forEach((n) => {
+      const row = sheet.getRange(n, 1, 1, width).getValues()[0];
+      const code = c.signinCode < 0 ? '' : String(row[c.signinCode]).trim().toLowerCase();
+      const submitted = c.timestamp >= 0 && row[c.timestamp] instanceof Date ? row[c.timestamp].getTime() : Date.now();
+      const result = signinStatus_({
+        fingerprint: code ? signinFingerprint_(code) : '',
+        orcid: row[c.orcid], name: row[c.name], submittedAt: submitted, row: n,
+      }, entries);
+      sheet.getRange(n, c.signedIn + 1).setValue(asText_(result.status));
+      if (result.entry && !result.entry.usedRow && tab) {
+        result.entry.usedRow = n; // used up, whatever the outcome
+        tab.getRange(result.entry.sheetRow, 6).setValue(asText_(String(n)));
+      }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Deletes Sign-ins entries that have expired. Runs hourly and after each submission. */
+function pruneSignins_() {
+  const p = PropertiesService.getScriptProperties();
+  const tab = SpreadsheetApp.openById(p.getProperty('PRIVATE_ID')).getSheetByName(SIGNIN_TAB);
+  if (!tab) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return;
+  try {
+    const values = tab.getDataRange().getValues();
+    const now = Date.now();
+    const expired = signinEntries_(values).filter((e) => !(e.expires > now)).map((e) => e.sheetRow);
+    expired.reverse().forEach((r) => tab.deleteRow(r));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Sign-ins tab values (header first) -> entries. */
+function signinEntries_(values) {
+  return values.slice(1).map((row, i) => ({
+    fingerprint: String(row[0]).trim(),
+    orcid: String(row[1]).trim(),
+    name: String(row[2]).trim(),
+    expires: Date.parse(String(row[4] instanceof Date ? row[4].toISOString() : row[4])),
+    usedRow: Number(String(row[5]).trim()) || 0,
+    sheetRow: i + 2,
+  }));
+}
+
+/**
+ * One submitted row against the Sign-ins entries -> { status, entry }.
+ * row: { fingerprint ('' if no code), orcid, name, submittedAt (ms), row }.
+ * "Yes" needs a known, unexpired, unused code, the same iD, and a name that
+ * matches ORCID's (Yes or Partly). Otherwise the status says why.
+ */
+function signinStatus_(row, entries) {
+  if (!row.fingerprint) return { status: 'No: iD typed, not signed in', entry: null };
+  const entry = entries.find((e) => e.fingerprint === row.fingerprint);
+  if (!entry) return { status: 'No: sign-in code unknown or expired', entry: null };
+  if (!(entry.expires >= row.submittedAt)) return { status: 'No: sign-in code expired', entry: entry };
+  if (entry.usedRow && entry.usedRow !== row.row) {
+    return { status: 'No: sign-in code already used in row ' + entry.usedRow, entry: entry };
+  }
+  if (orcidId_(row.orcid) !== entry.orcid) return { status: 'No: iD changed after sign-in', entry: entry };
+  if (!entry.name) return { status: 'No: ORCID did not share a name at sign-in', entry: entry };
+  if (signinNameMatch_(row.name, entry.name) === 'No') {
+    return { status: 'No: name typed differs from the name ORCID returned (' + entry.name + ')', entry: entry };
+  }
+  return { status: 'Yes', entry: entry };
+}
+
+/** The name typed against the single name string ORCID returns at sign-in, by the existing test. */
+function signinNameMatch_(typed, orcidName) {
+  const parts = String(orcidName == null ? '' : orcidName).trim().split(/\s+/);
+  return nameMatch_(typed, {
+    given: parts[0] || '', family: parts.slice(1).join(' '), credit: String(orcidName || ''), others: [],
+  });
+}
+
+/** The stored form of a sign-in code: SHA-256, hex. The same function is in signin-endpoint.gs. */
+function signinFingerprint_(code) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(code), Utilities.Charset.UTF_8);
+  return bytes.map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
 }
 
 // ------------------------------------------------- brigading checks ---
@@ -356,6 +539,14 @@ function checkPending() {
     if (id && (got === '' || got === MARK.error)) rows.push(i + 2);
   });
   lookUpRows_(sheet, c, rows.slice(0, LOOKUPS_PER_RUN));
+  if (c.signedIn >= 0) {
+    const unmarked = [];
+    values.slice(1).forEach((row, i) => {
+      if (String(row[c.orcid]).trim() && String(row[c.signedIn]).trim() === '') unmarked.push(i + 2);
+    });
+    markSignins_(sheet, c, unmarked);
+  }
+  pruneSignins_();
   refreshChecks();
 }
 
@@ -375,6 +566,7 @@ function refreshChecks() {
         orcidName: row[c.orcidName], match: row[c.match], shows: row[c.shows],
         signs, suggests: String(row[c.shortName]).trim() !== '',
         backed: String(row[c.backed]).split(',').filter((x) => x.trim() !== '').length,
+        verified: c.signedIn >= 0 && String(row[c.signedIn]).trim() === 'Yes',
       };
     }));
     sheet.getRange(2, c.check + 1, checks.length, 1).setValues(checks.map((v) => [v]));
@@ -549,7 +741,7 @@ function checkColumn_(rows) {
   rows.forEach((r, i) => {
     const id = orcidId_(r.orcid);
     if (r.approved && id) {
-      (approvedAt[id] = approvedAt[id] || []).push({ n: i + 2, signs: r.signs !== false, backed: Number(r.backed) || 0 });
+      (approvedAt[id] = approvedAt[id] || []).push({ n: i + 2, signs: r.signs !== false, backed: Number(r.backed) || 0, verified: r.verified === true });
     }
   });
   const problems = (k) => k + (k === 1 ? ' problem' : ' problems');
@@ -584,6 +776,10 @@ function checkColumn_(rows) {
     if (r.signs === false) {
       if (signed.length) {
         why.push('already signed in row ' + rowList(signed) + ': approving this adds the suggestion and keeps the signature');
+        const verifiedSig = signed.filter((o) => o.verified);
+        if (!r.verified && verifiedSig.length) {
+          why.push('this suggestion did not come through ORCID sign-in, but the signature in row ' + rowList(verifiedSig) + ' did');
+        }
       } else if (suggested.length) {
         why.push('iD already approved in row ' + rowList(suggested) + ' (another suggestion without signing)');
       }
@@ -591,6 +787,9 @@ function checkColumn_(rows) {
       signed.forEach((o) => {
         const backs = ' (row ' + o.n + ' backs ' + problems(o.backed) + ', this row backs ' + problems(Number(r.backed) || 0) + ')';
         why.push(o.n < i + 2 ? 'replaces row ' + o.n + backs : 'is replaced by row ' + o.n + ', which is newer' + backs);
+        if (o.n < i + 2 && o.verified && !r.verified) {
+          why.push('row ' + o.n + ' was verified by ORCID sign-in and this row was not: approving it shows them as self-reported');
+        }
       });
       if (suggested.length) {
         why.push('already suggested without signing in row ' + rowList(suggested)
@@ -665,6 +864,10 @@ function onNewResponse(e) {
   const shortName = String(sheet.getRange(row, c.shortName + 1).getValue()).trim();
   const label = sheet.getRange(row, c.label + 1);
   if (shortName && String(label.getValue()).trim() === '') label.setValue(asText_(shortName));
+  if (c.signedIn >= 0) {
+    markSignins_(sheet, c, [row]);
+    pruneSignins_();
+  }
   if (c.check >= 0) {
     lookUpRows_(sheet, c, [row]);
     refreshChecks();
@@ -700,13 +903,14 @@ function signs_(answer) {
  */
 function publicRows_(values) {
   const c = columns_(values[0]);
-  const sigs = [['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed', 'Signs']];
+  const sigs = [['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed', 'Signs', 'Verified']];
   const sugs = [['ORCID iD', 'Map label', 'Description', 'What would count as solving it']];
   values.slice(1).forEach((row) => {
     const signs = signs_(c.signs < 0 ? '' : row[c.signs]);
     const label = String(row[c.label]).trim() || String(row[c.shortName]).trim();
     const suggestion = row[c.sug] === true && label !== '';
-    const person = (backed, yesNo) => [row[c.name], row[c.affiliation], row[c.field], row[c.orcid], backed, yesNo];
+    const verified = c.signedIn >= 0 && String(row[c.signedIn]).trim() === 'Yes' ? 'Yes' : 'No';
+    const person = (backed, yesNo) => [row[c.name], row[c.affiliation], row[c.field], row[c.orcid], backed, yesNo, verified];
     if (signs) {
       if (row[c.sig] !== true) return;
       sigs.push(person(row[c.backed], 'Yes'));
@@ -765,6 +969,8 @@ function columns_(headerRow) {
     finishLine: find(Q.finishLine), sig: find(COL_SIG), sug: find(COL_SUG), label: find(COL_LABEL),
     // Optional: added by addSignQuestion() (blank before it existed).
     signs: head.indexOf(Q.signs),
+    // Optional: added by addSignIn().
+    timestamp: head.indexOf('Timestamp'), signinCode: head.indexOf(Q.signinCode), signedIn: head.indexOf(COL_SIGNED_IN),
     // Optional: added by addChecks().
     orcidName: head.indexOf(COL_ORCID_NAME), match: head.indexOf(COL_MATCH),
     shows: head.indexOf(COL_SHOWS), check: head.indexOf(COL_CHECK),

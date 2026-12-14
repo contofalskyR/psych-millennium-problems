@@ -6,7 +6,16 @@
     "SIGNATURES_CSV_URL": "https://docs.google.com/spreadsheets/d/1j6o6WdgjYGaXSdXLQxDotaWWYdeWQs0-cgbxem9L1yk/export?format=csv&gid=0",
     "SUGGESTIONS_CSV_URL": "https://docs.google.com/spreadsheets/d/1j6o6WdgjYGaXSdXLQxDotaWWYdeWQs0-cgbxem9L1yk/export?format=csv&gid=1565721404",
     "REMOVAL_EMAIL": "robert.contofalsky@gmail.com",
-    "_notes": "ARTICLE_URL: your Substack link; the 'Read the article' link stays hidden while it is empty. FORM_URL: the Google Form's share link. SIGNATURES_CSV_URL and SUGGESTIONS_CSV_URL: the CSV links of the two tabs of the public-data spreadsheet, as printed by setup/google-setup.gs. Until FORM_URL and both CSV links are filled in, the site hides the Sign button, says 'Signatures open soon' and shows the eleven problems at zero. REMOVAL_EMAIL: shown in the privacy note."
+    "ORCID_CLIENT_ID": "",
+    "ORCID_SIGNIN_URL": "",
+    "ORCID_REDIRECT_URI": "https://contofalskyr.github.io/psych-millennium-problems/signin.html",
+    "FORM_PREFILL": {
+      "url": "",
+      "name": "",
+      "orcid": "",
+      "code": ""
+    },
+    "_notes": "ARTICLE_URL: your Substack link; the 'Read the article' link stays hidden while it is empty. FORM_URL: the Google Form's share link. SIGNATURES_CSV_URL and SUGGESTIONS_CSV_URL: the CSV links of the two tabs of the public-data spreadsheet, as printed by setup/google-setup.gs. Until FORM_URL and both CSV links are filled in, the site hides the Sign button, says 'Signatures open soon' and shows the eleven problems at zero. REMOVAL_EMAIL: shown in the privacy note. ORCID sign-in stays off until ORCID_CLIENT_ID (from orcid.org Developer tools; public, not the secret), ORCID_SIGNIN_URL (the sign-in endpoint's web app address, ending /exec) and FORM_PREFILL (printed by addSignIn in the main script) are all filled in. ORCID_REDIRECT_URI must match the address registered with ORCID and the endpoint's ORCID_REDIRECT_URI exactly. The client SECRET never goes in this file: it lives only in the endpoint's Script properties."
   },
   "site": {
     "title": "Suggesting Millennium-Problems for Psychology",
@@ -17,7 +26,10 @@
     "signNote": "Opens a Google Form. Takes about three minutes. You will need your ORCID iD.",
     "closedMessage": "Signatures open soon.",
     "articleLink": "Read the article",
-    "responseLink": "See who has signed and where they overlap"
+    "responseLink": "See who has signed and where they overlap",
+    "signinButton": "Sign in with ORCID",
+    "signinNote": "Recommended: you sign in on orcid.org, then the form opens with your name and iD filled in. Takes about three minutes.",
+    "typeInstead": "Type my iD instead"
   },
   "proposal": {
     "summaryHeading": "Summary",
@@ -143,6 +155,7 @@
     "rankedIntro": "Every problem, from most to least backed: the same information as the board, in full.",
     "listHeading": "Signatories",
     "listIntro": "Each ORCID iD is checked for the right format and check digit and linked to orcid.org. The site cannot confirm that an iD belongs to the person who entered it, so each is labelled “self-reported ORCID iD.”",
+    "listIntroSignin": "People who signed in with ORCID are marked “ORCID iD confirmed by sign-in.” For everyone else, the site checks that the iD has the right format and check digit and links it to orcid.org, but cannot confirm it belongs to the person who entered it, so it is labelled “self-reported ORCID iD.”",
     "searchLabel": "Search by name, affiliation or field",
     "fieldLabel": "Field",
     "allFields": "All fields",
@@ -156,7 +169,8 @@
     "didSuggested": "Suggested:",
     "nonSignersHeading": "Suggested a problem without signing",
     "nonSignersIntro": "These people suggested a problem but did not sign the proposal. They are not counted as signatories.",
-    "noMatchesNonSigners": "No one in this list matches your search."
+    "noMatchesNonSigners": "No one in this list matches your search.",
+    "orcidVerifiedLabel": "ORCID iD confirmed by sign-in"
   },
   "privacy": {
     "heading": "Privacy",
@@ -165,6 +179,19 @@
       "Why, and what is public: to show who supports this proposal and where people’s views overlap. After I approve your entry, your name, affiliation, field and ORCID iD are shown: as a signatory with the problems you back or suggest, or, if you did not sign, under “Suggested a problem without signing” with your suggestion only. People who do not sign are not counted as signatories, and their answers about which problems they back are never published. Your career stage and email are never published; I use your email only to contact you about this initiative or to confirm a removal request.",
       "This site sets no cookies and has no analytics, trackers or ads. It is hosted by GitHub, and your browser loads the public lists from Google; like any web host, both receive your IP address.",
       "To have your name removed, email {{REMOVAL_EMAIL}} with your name and ORCID iD. I will remove it from the public lists and delete your form response."
-    ]
+    ],
+    "signinParagraph": "If you sign in with ORCID: the site asks ORCID for its smallest permission, which only tells the site your ORCID iD and the name on your ORCID record. That iD and name, with a one-time sign-in code, are kept in my private spreadsheet so your form can be matched to your sign-in. The code works for two hours and the entry is deleted within an hour after that. No ORCID password or access token is ever seen or stored. While you sign in, your browser keeps a random one-time value for that tab only. ORCID will list this site among your trusted organizations; you can remove it there at any time."
+  },
+  "signin": {
+    "title": "Sign in with ORCID",
+    "starting": "Taking you to ORCID…",
+    "finishing": "Signing you in…",
+    "cancelled": "You chose not to sign in with ORCID. That’s fine: you can type your iD instead.",
+    "expired": "This sign-in wasn’t started in this browser tab, or it took too long. Please try again.",
+    "failed": "Sign-in didn’t work this time. Please try again, or type your iD instead.",
+    "busy": "Sign-in is busy right now. Please try again in a little while, or type your iD instead.",
+    "notReady": "Sign-in with ORCID isn’t available yet. You can type your iD instead.",
+    "tryAgain": "Try again",
+    "typeInstead": "Type my iD instead"
   }
 }

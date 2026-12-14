@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Narrower than the other pages: this page talks only to its own files and the sign-in endpoint. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <!-- The address of this page can hold ORCID's one-time code: never send it anywhere. -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Sign in with ORCID: Millennium-Problems for Psychology</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script type="module" src="assets/js/signin-page.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="site-name" href="./">Millennium-Problems for Psychology</a>
+      <nav aria-label="Pages">
+        <ul>
+          <li><a href="./">The proposal</a></li>
+          <li><a href="response.html">The response</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <div class="page-intro">
+      <h1 id="signin-h">Sign in with ORCID</h1>
+      <p id="signin-status" class="signin-status" role="status" aria-live="polite">Loading…</p>
+      <p id="signin-actions" class="actions" hidden></p>
+      <noscript><p class="status error">Sign-in needs JavaScript. You can still sign by typing your iD in the form linked from the proposal page.</p></noscript>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap" id="privacy"></div>
+  </footer>
+</body>
+</html>

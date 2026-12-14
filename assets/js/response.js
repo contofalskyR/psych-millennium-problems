@@ -324,7 +324,9 @@ function personItem(p, r) {
       did.signed ? el('li', {}, el('span', { class: 'did-label' }, r.didSigned)) : null,
       problemLinks(r.didBacks, did.backs),
       problemLinks(r.didSuggested, did.suggested)),
-    el('p', { class: 'sig-orcid' }, `${r.orcidLabel}: `,
+    el('p', { class: p.verified ? 'sig-orcid sig-verified' : 'sig-orcid' },
+      p.verified ? el('span', { class: 'verified-mark', 'aria-hidden': 'true' }, '✓ ') : null,
+      `${p.verified ? r.orcidVerifiedLabel : r.orcidLabel}: `,
       el('a', { href: `https://orcid.org/${p.orcid}`, rel: 'noopener' }, p.orcid)),
   );
 }
@@ -407,6 +409,8 @@ async function main() {
       count.replaceChildren(el('strong', { class: 'count-number' }, fmt(data.signatories.length)), ' ',
         data.signatories.length === 1 ? r.countSingular : r.countPlural);
     }
+    // Mention sign-in only once someone on the list has actually signed in.
+    if ([...data.signatories, ...data.nonSigners].some((p) => p.verified)) $('list-intro').textContent = r.listIntroSignin;
     renderList(data, r);
   }
   $('jump').hidden = !!$('signatories').hidden;

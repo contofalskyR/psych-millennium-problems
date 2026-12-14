@@ -3,6 +3,7 @@
 // as HTML, so nothing typed into the form or the content file can run code.
 
 import { isOpen } from './tally.js';
+import { signinReady } from './signin.js';
 import { parseCsv } from './csv.js';
 
 export async function loadContent() {
@@ -40,13 +41,19 @@ const isHttps = (u) => /^https:\/\/\S+$/i.test(String(u || '').trim());
 export function setUpChrome(content) {
   const { settings = {}, site = {} } = content;
   const open = isOpen(settings) && isHttps(settings.FORM_URL);
+  // With ORCID sign-in set up, the button signs in first and the note offers typing the iD instead.
+  const signin = open && signinReady(settings);
 
   document.querySelectorAll('[data-sign]').forEach((a) => {
-    a.textContent = site.signButton;
-    if (open) { a.href = settings.FORM_URL.trim(); a.hidden = false; } else { a.hidden = true; }
+    a.textContent = signin ? site.signinButton : site.signButton;
+    if (open) { a.href = signin ? 'signin.html' : settings.FORM_URL.trim(); a.hidden = false; } else { a.hidden = true; }
   });
   document.querySelectorAll('[data-sign-note]').forEach((p) => {
-    p.textContent = open ? site.signNote : site.closedMessage;
+    if (signin) {
+      p.replaceChildren(`${site.signinNote} `, el('a', { href: settings.FORM_URL.trim(), class: 'type-instead' }, site.typeInstead));
+    } else {
+      p.textContent = open ? site.signNote : site.closedMessage;
+    }
     p.classList.toggle('closed', !open);
     p.hidden = false;
   });
@@ -59,10 +66,17 @@ export function setUpChrome(content) {
   if (privacy && content.privacy) {
     privacy.replaceChildren(
       el('h2', { text: content.privacy.heading }),
-      ...content.privacy.paragraphs.map((t) => withEmail(t, settings.REMOVAL_EMAIL)),
+      // The sign-in paragraph goes third, and only while sign-in is offered.
+      ...withSignin(content.privacy, signin).map((t) => withEmail(t, settings.REMOVAL_EMAIL)),
     );
   }
   return open;
+}
+
+export function withSignin(privacy, signin) {
+  const out = [...privacy.paragraphs];
+  if (signin && privacy.signinParagraph) out.splice(2, 0, privacy.signinParagraph);
+  return out;
 }
 
 /** A paragraph in which {{REMOVAL_EMAIL}} becomes a mailto link. */

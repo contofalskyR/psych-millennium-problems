@@ -1,6 +1,6 @@
 # Upgrading to real ORCID sign-in
 
-**Status: planned, not built.** This describes how to replace the Google Form with sign-in through ORCID, so each signature is tied to an iD its signer has proven they own. It is written so that you, or a developer you hire, can follow it later.
+**Status: planned, not built.** (A lighter optional sign-in that keeps the Google Form is in `SIGNIN.md`.) This describes how to replace the Google Form with sign-in through ORCID, so each signature is tied to an iD its signer has proven they own. It is written so that you, or a developer you hire, can follow it later.
 
 ## What stays the same
 

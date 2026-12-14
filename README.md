@@ -130,6 +130,7 @@ That publishes the changes.
     - **"already signed in row N: approving this adds the suggestion and keeps the signature"**: a signatory came back to add a suggestion. Tick **Suggestion approved**. Leave row N ticked; unticking it would remove their signature.
     - **"replaces row N (row N backs X problems, this row backs Y)"**: a correction. Tick **Signature approved**; the site uses the newest approved signed row for their details and backed problems and still counts them once. You can leave row N ticked (its approved suggestion stays) or untick it.
     - **"already suggested without signing in row N: approving this makes them a signatory and keeps that suggestion"**: someone who first only suggested has now signed.
+  - Once ORCID sign-in is switched on (see `SIGNIN.md`), **Signed in with ORCID** says Yes for responses that came through sign-in, or why not. It is advice too: a typed row can be approved, and shows on the site as "self-reported ORCID iD".
   - Look at **Do you sign this proposal?** next.
   - **Signers (Yes):** tick **Signature approved** to show the signature. Also tick **Suggestion approved** to put their suggestion on the bubble board.
   - **Suggest-only (No):** tick only **Suggestion approved**. That puts their suggestion on the board. If they signed in another approved row, they stay a signatory and the suggestion appears under their name; otherwise they're listed under "Suggested a problem without signing". **Signature approved** does nothing on these rows, and their ticked problems are never published. If they left the suggestion blank, Check says "does not sign and suggests no problem: nothing to show".
@@ -184,6 +185,9 @@ assets/js/csv.js            RFC 4180 CSV reader
 assets/js/tally.js          dedupe by iD, board counts, top-20 cut, votes, list filters (pure)
 assets/js/bubbles.js        bubble sizes, layout, label fitting (pure, no library)
 assets/js/common.js         loads site.json, Sign button / article link / privacy note
+assets/js/signin.js         ORCID sign-in: state, ORCID address, reply checks, form pre-fill (pure)
+assets/js/signin-page.js    signin.html (see SIGNIN.md)
+setup/signin-endpoint.gs    the small public sign-in endpoint, its own Apps Script project (see SIGNIN.md)
 assets/js/proposal.js       page 1
 assets/js/response.js       page 2
 assets/css/site.css         mobile-first, WCAG AA colours (ratios in comments)
@@ -209,4 +213,4 @@ tests/                      node --test: orcid, tally (counting, top 20, votes),
 
 A Content-Security-Policy allows scripts, styles and images only from this site, and network requests only to Google's CSV hosts. All text from the Sheet is inserted as text, never as HTML.
 
-See `UPGRADE.md` for moving to real ORCID sign-in.
+See `SIGNIN.md` for the optional ORCID sign-in (with the form kept), and `UPGRADE.md` for a larger move off Google Forms.
