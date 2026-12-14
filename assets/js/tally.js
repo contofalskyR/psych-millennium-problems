@@ -41,6 +41,7 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 // Header names accepted in each public tab (compared with labelKey).
 const SIGNATURE_COLUMNS = {
   name: ['name'],
+  answer: ['signatory answer'],
   affiliation: ['affiliation'],
   field: ['field'],
   orcid: ['orcid id', 'orcid'],
@@ -66,7 +67,11 @@ function columnIndex(headerRow, spec, required, tabName) {
       throw new Error(`The "${tabName}" tab has no "${spec[key][0]}" column. Check its first row.`);
     }
   }
-  return (row, key) => (idx[key] === -1 ? '' : clean(row[idx[key]]));
+  return (row, key) => {
+    if (idx[key] === -1) return '';
+    const value = row[idx[key]];
+    return key === 'answer' ? String(value ?? '').trim() : clean(value);
+  };
 }
 
 /**
@@ -112,6 +117,8 @@ export function parseSignatures(rows, problems) {
     byOrcid.delete(check.id);
     byOrcid.set(check.id, {
       name,
+      // No answers from suggestion-only or legacy rows. The private script gates publication.
+      answer: labelKey(get(row, 'signs')) === 'yes' ? get(row, 'answer') : '',
       affiliation: get(row, 'affiliation'),
       field: get(row, 'field'),
       orcid: check.id,

@@ -65,7 +65,7 @@
     "signedBy": "Signed by {count} academics",
     "seeAll": "See all {count}",
     "seeAllHidden": " signatories on the response page",
-    "signText": "If you are an academic and think these problems are worth naming, sign with your ORCID iD. You can say which of the eleven you would back, and suggest a problem of your own.",
+    "signText": "If you are an academic and think these problems are worth naming, sign with your ORCID iD. You can back any of the eleven or suggest a problem of your own. You can also tell us what evidence would convince you that a problem in your field had been solved.",
     "seeSignatories": "See signatories"
   },
   "problems": [
@@ -165,6 +165,7 @@
     "peoplePlural": "people",
     "jumpLabel": "On this page",
     "didSigned": "Signed",
+    "answerHeading": "What would count as a solution?",
     "didBacks": "Backs:",
     "didSuggested": "Suggested:",
     "nonSignersHeading": "Suggested a problem without signing",
@@ -175,7 +176,8 @@
   "privacy": {
     "heading": "Privacy",
     "paragraphs": [
-      "What is collected: the Google Form asks for your name, affiliation, field, career stage and ORCID iD, whether you sign the proposal and, optionally, which problems you back, a problem you suggest, and an email address. You can suggest a problem without signing.",
+      "The Google Form asks for your name, affiliation, field, career stage, ORCID iD and whether you sign the proposal. You can also say which problems you back, describe what would convince you that a problem was solved, suggest a problem or give an email address. You can suggest a problem without signing.",
+      "Your optional answer about what would convince you stays private unless you choose to share it and I approve both your signature and your answer. I then publish it under your name on the response page and in the public spreadsheet. To remove just your answer, email {{REMOVAL_EMAIL}} with your name and ORCID iD.",
       "Why, and what is public: to show who supports this proposal and where people’s views overlap. After I approve your entry, your name, affiliation, field and ORCID iD are shown: as a signatory with the problems you back or suggest, or, if you did not sign, under “Suggested a problem without signing” with your suggestion only. People who do not sign are not counted as signatories, and their answers about which problems they back are never published. Your career stage and email are never published; I use your email only to contact you about this initiative or to confirm a removal request.",
       "This site sets no cookies and has no analytics, trackers or ads. It is hosted by GitHub, and your browser loads the public lists from Google; like any web host, both receive your IP address.",
       "To have your name removed, email {{REMOVAL_EMAIL}} with your name and ORCID iD. I will remove it from the public lists and delete your form response."

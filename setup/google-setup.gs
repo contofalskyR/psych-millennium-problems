@@ -27,6 +27,9 @@
  * Keep this script project: its triggers do the copying. Deleting it stops
  * updates to the public list.
  *
+ * Already using this form? Run addSignatoryQuestion once to add the
+ * optional answer, its sharing choice and the private review checkbox.
+ *
  * Already set up before the checks existed? Choose addChecks and click Run
  * once (Google asks you to allow connecting to ORCID).
  *
@@ -59,6 +62,14 @@ const CONSENT = 'Show my name, affiliation, field and ORCID iD publicly: as a si
 const SIGN_YES = 'Yes, list me as a signatory';
 const SIGN_NO = 'No, I only want to suggest a problem';
 const SIGNS_HELP = 'Already signed and only adding a suggestion? Choose No. Your signature stays.';
+const ANSWER_HELP = 'Optional for signatories. Name one problem from the list or your own field. '
+  + 'In one to three sentences, describe the evidence that would convince you. '
+  + 'Your answer stays private unless you check the box below and I approve it.';
+const ANSWER_OPT_IN = 'I agree to have this answer published under my name on the response page '
+  + 'and in the public spreadsheet after review.';
+const COL_ANSWER = 'Answer approved';
+const NOTE_ANSWER = 'Tick only after reviewing the answer. It appears only for an approved signature '
+  + 'with explicit permission to share this answer. Untick to remove the answer and keep the signature.';
 const FORM_DESCRIPTION = 'Sign the proposal for Millennium-style problems in psychology, say which problems you back, '
   + 'and suggest your own, or suggest a problem without signing. It takes about three minutes and you will need your ORCID iD.\n\n'
   + 'After a short review, your name, affiliation, field and ORCID iD are shown publicly: as a signatory with the problems '
@@ -81,6 +92,8 @@ const Q = {
   signs: 'Do you sign this proposal?',
   consent: 'Consent',
   backed: 'Which of these problems would you back?',
+  answer: 'What would another researcher have to demonstrate to convince you that a fundamental problem in your field had been solved?',
+  shareAnswer: 'Share my answer publicly (optional)',
   shortName: 'Short name for your problem',
   description: 'Description',
   finishLine: 'What would count as solving it?',
@@ -180,6 +193,7 @@ function setUp() {
   form.addMultipleChoiceItem().setTitle(Q.signs).setHelpText(SIGNS_HELP).setChoiceValues([SIGN_YES, SIGN_NO]).setRequired(true);
   form.addCheckboxItem().setTitle(Q.consent).setChoiceValues([CONSENT]).setRequired(true);
   form.addCheckboxItem().setTitle(Q.backed).setHelpText(BACKED_HELP).setChoiceValues(PROBLEMS).setRequired(false);
+  ensureSignatoryItems_(form);
   form.addSectionHeaderItem().setTitle(SUGGEST_TITLE).setHelpText(SUGGEST_HELP);
   form.addTextItem().setTitle(Q.shortName)
     .setHelpText(SHORT_NAME_HELP)
@@ -219,6 +233,7 @@ function setUp() {
   responses.getRange(2, formCols + 1, responses.getMaxRows() - 1, 2)
     .setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
   addCheckColumns_(responses);
+  ensureAnswerReview_(responses);
 
   // 3. The public spreadsheet.
   const pub = SpreadsheetApp.create(TITLE + ': public data (shown on the website)');
@@ -525,10 +540,73 @@ function signinFingerprint_(code) {
   return bytes.map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
 }
 
+// ------------------------------------------------- signatory answers ---
+
+/** Upgrade the form already linked to this project. Safe to rerun after an interrupted setup. */
+function addSignatoryQuestion() {
+  const props = PropertiesService.getScriptProperties();
+  const form = FormApp.openById(props.getProperty('FORM_ID'));
+  const sheet = responsesSheet_();
+  if (form.getDestinationId() !== sheet.getParent().getId()) {
+    throw new Error('The form is not linked to the configured private response spreadsheet.');
+  }
+  ensureSignatoryItems_(form);
+  ensureAnswerReview_(sheet);
+  syncPublic();
+  console.log('The optional question and sharing choice are ready. Review answers in the private sheet.');
+}
+
+/** The question belongs to signers, before the separate suggestion section. */
+function ensureSignatoryItems_(form) {
+  const items = form.getItems();
+  const find = (title) => {
+    const matches = items.filter((item) => item.getTitle() === title);
+    if (matches.length > 1) throw new Error('Duplicate form question: ' + title);
+    return matches[0];
+  };
+  const backed = find(Q.backed);
+  if (!backed || !find(Q.signs)) throw new Error('Check the signing question and problem checklist first.');
+  const paragraph = find(Q.answer);
+  const permission = find(Q.shareAnswer);
+  const answer = paragraph ? paragraph.asParagraphTextItem() : form.addParagraphTextItem().setTitle(Q.answer);
+  answer.setHelpText(ANSWER_HELP).setRequired(false);
+  const share = permission ? permission.asCheckboxItem() : form.addCheckboxItem().setTitle(Q.shareAnswer);
+  share.setChoiceValues([ANSWER_OPT_IN]).setRequired(false);
+  const after = (item, anchor) => {
+    const from = item.getIndex();
+    const to = anchor.getIndex() + (from < anchor.getIndex() ? 0 : 1);
+    if (from !== to) form.moveItem(from, to);
+  };
+  after(answer, backed);
+  after(share, answer);
+}
+
+/** Wait for Forms to create its own columns. Validation never ticks a box or resets a review. */
+function ensureAnswerReview_(sheet) {
+  for (let i = 0; i < 15; i++) {
+    const head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
+    if ([Q.answer, Q.shareAnswer, COL_ANSWER, Q.signs, COL_SIG].some((t) => head.indexOf(t) !== head.lastIndexOf(t))) {
+      throw new Error('Duplicate response or review column. Check the headers before running this again.');
+    }
+    const c = columns_(head);
+    if (c.answer >= 0 && c.shareAnswer >= 0 && c.signs >= 0) {
+      const col = c.answerApproved >= 0 ? c.answerApproved + 1 : head.length + 1;
+      if (col > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
+      sheet.getRange(1, col).setValue(COL_ANSWER).setNote(NOTE_ANSWER)
+        .setBackground('#fff3c4').setFontColor('#1c1c1c').setFontWeight('bold').setWrap(true);
+      sheet.getRange(2, col, sheet.getMaxRows() - 1, 1)
+        .setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+      return;
+    }
+    Utilities.sleep(1000);
+  }
+  throw new Error('Check the new response headers, then run addSignatoryQuestion again. Answers remain private.');
+}
+
 // ------------------------------------------------- brigading checks ---
 //
 // Advice for the person approving, never a decision: no code in this file
-// writes to the "Signature approved" or "Suggestion approved" columns.
+// writes approvals into any review column.
 
 /**
  * Run once on a sheet set up before the checks existed: adds the four
@@ -936,8 +1014,10 @@ function onNewResponse(e) {
   const sheet = responsesSheet_();
   const row = e && e.range ? e.range.getRow() : sheet.getLastRow();
   const c = columns_(sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]);
-  sheet.getRange(row, c.sig + 1, 1, 2)
-    .setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  const checkbox = SpreadsheetApp.newDataValidation().requireCheckbox().build();
+  for (const col of [c.sig, c.sug, c.answerApproved]) {
+    if (col >= 0) sheet.getRange(row, col + 1).setDataValidation(checkbox);
+  }
   const shortName = String(sheet.getRange(row, c.shortName + 1).getValue()).trim();
   const label = sheet.getRange(row, c.label + 1);
   if (shortName && String(label.getValue()).trim() === '') label.setValue(asText_(shortName));
@@ -979,6 +1059,9 @@ function signs_(answer) {
  * suggestion; they are published with Signs = No and no problems backed.
  */
 function publicRows_(values) {
+  // Keep the latest approved signature for each iD, as the response page does.
+  // An older answer must not linger in the public CSV after a replacement.
+  const latest = new Map();
   const c = columns_(values[0]);
   const sigs = [['Name', 'Affiliation', 'Field', 'ORCID iD', 'Problems backed', 'Signs', 'Verified']];
   const sugs = [['ORCID iD', 'Map label', 'Description', 'What would count as solving it']];
@@ -991,12 +1074,25 @@ function publicRows_(values) {
     if (signs) {
       if (row[c.sig] !== true) return;
       sigs.push(person(row[c.backed], 'Yes'));
+      const id = orcidId_(row[c.orcid]);
+      if (c.canPublishAnswers && orcidChecksumOk_(id)) latest.set(id, { row, output: sigs[sigs.length - 1] });
     } else {
       if (!suggestion) return;
       sigs.push(person('', 'No')); // their "problems backed" answer is never published
     }
     if (suggestion) sugs.push([row[c.orcid], label, row[c.description], row[c.finishLine]]);
   });
+  // Export only the text, never the sharing choice or either review checkbox.
+  // Unlike legacy signatures, sharing always requires an explicit Yes on this row.
+  if (c.canPublishAnswers) {
+    const col = sigs[0].length;
+    sigs.forEach((out, i) => out.push(i === 0 ? 'Signatory answer' : ''));
+    latest.forEach(({ row, output }) => {
+      if (row[c.signs] === SIGN_YES && row[c.shareAnswer] === ANSWER_OPT_IN && row[c.answerApproved] === true) {
+        output[col] = String(row[c.answer] ?? '').trim();
+      }
+    });
+  }
   return { sigs, sugs };
 }
 
@@ -1035,12 +1131,19 @@ function sheetById_(ss, id) {
 /** Column positions by header text, so the order can change safely. */
 function columns_(headerRow) {
   const head = headerRow.map((h) => String(h).trim());
+  // A missing or ambiguous header can never grant permission to publish.
+  const unique = (title) => {
+    const i = head.indexOf(title);
+    return i === head.lastIndexOf(title) ? i : -1;
+  };
   const find = (title) => {
     const i = head.indexOf(title);
     if (i < 0) throw new Error('The responses sheet has no "' + title + '" column. Was a header or question renamed?');
     return i;
   };
   return {
+    canPublishAnswers: [Q.signs, COL_SIG, Q.answer, Q.shareAnswer, COL_ANSWER].every((key) => unique(key) >= 0),
+    answer: unique(Q.answer), shareAnswer: unique(Q.shareAnswer), answerApproved: unique(COL_ANSWER),
     name: find(Q.name), affiliation: find(Q.affiliation), field: find(Q.field), orcid: find(Q.orcid),
     backed: find(Q.backed), shortName: find(Q.shortName), description: find(Q.description),
     finishLine: find(Q.finishLine), sig: find(COL_SIG), sug: find(COL_SUG), label: find(COL_LABEL),
@@ -1070,7 +1173,10 @@ function waitForResponseSheet_(spreadsheetId) {
   for (let i = 0; i < 20; i++) {
     SpreadsheetApp.flush();
     const sheet = SpreadsheetApp.openById(spreadsheetId).getSheets().find((s) => s.getFormUrl());
-    if (sheet && sheet.getLastColumn() >= 12) return sheet;
+    if (sheet && sheet.getLastColumn() > 0) {
+      const head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+      if ([Q.answer, Q.shareAnswer, Q.email].every((title) => head.includes(title))) return sheet;
+    }
     Utilities.sleep(1500);
   }
   throw new Error('The form\'s response sheet did not appear. Run setUp again in a minute.');

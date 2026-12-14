@@ -65,6 +65,23 @@ If you make a typing mistake, nothing breaks. GitHub refuses to publish, emails 
 
 ---
 
+## Optional question for signatories
+
+The form asks signers to name one problem and describe what evidence would convince them that someone had solved it. Signing, backing problems and suggesting a new one all work without an answer. The separate question about solving a *new suggestion* stays in the suggestion section.
+
+### Enable it on the existing form
+
+1. Publish the site changes through the usual GitHub Pages workflow. The updated pages can read the old public data.
+2. In [Apps Script](https://script.google.com), open **Millennium-Problems setup (keep: updates the public list)**. Use the existing project with its saved form and sheet IDs. Update the main script from `setup/google-setup.gs` on the branch you deployed, preserving any other changes in the editor. Leave the ORCID endpoint alone.
+3. Save and run **addSignatoryQuestion** once. It adds two optional items after the eleven checkboxes and an **Answer approved** checkbox column in your private responses sheet. It keeps your existing links, old responses and approvals. If Google is slow to create the columns, wait and run the same function again.
+4. Preview the form. Check that the paragraph and the separate permission checkbox appear before **Suggest a problem**, both optional. In the private sheet, find **Answer approved** by its header. Only tick it after reading the answer and checking the sharing choice.
+
+### Review or withdraw an answer
+
+The **Public signatures** tab receives the answer only for the latest approved signature with that ORCID iD, when the signer explicitly chose Yes, opted in to sharing on that same response and you ticked both **Signature approved** and **Answer approved**. A new approved signature replaces the old answer even if the new one is blank or private. A later suggestion without signing leaves the existing answer alone.
+
+To remove just the answer, untick **Answer approved** on every row with that iD. The public spreadsheet and the site drop the text on the next sync and reload. The signature and votes stay. The private response remains until deleted. Neither the answer nor the permission checkbox counts as a vote or a suggestion.
+
 ## The Google setup (already done)
 
 `setup/google-setup.gs` created everything described above in one run. For the record, the form has:
@@ -72,18 +89,20 @@ If you make a typing mistake, nothing breaks. GitHub refuses to publish, emails 
 - A required **Do you sign this proposal?**: "Yes, list me as a signatory" or "No, I only want to suggest a problem", with the help text "Already signed and only adding a suggestion? Choose No. Your signature stays." (Added to the live form by running `addSignQuestion` once; responses from before it count as Yes.)
 - A required **Consent** box: "Show my name, affiliation, field and ORCID iD publicly: as a signatory with the problems I back or suggest if I sign, or with my suggestion only if I do not sign."
 - An optional checklist of the eleven problems. It is ignored for people who answer No.
+- An optional signatory question and a separate opt-in to publish that answer after review.
 - A suggestion section (optional for signers; the point of the form for people who don't sign): a two-to-five-word **short name**, a **description**, and **what would count as solving it**.
 - An optional **email**, which is never shown.
 
 Email collection and sign-in are off.
 
-In the private spreadsheet, the first columns are the form answers (the "Do you sign this proposal?" column sits with them; the script finds every column by its header, not its letter). You use three extra columns:
-- **M "Signature approved"** and **N "Suggestion approved"** are tick boxes.
-- **O "Map label"** is filled in automatically with the signer's short name, and you can edit it.
+In the private spreadsheet, find columns by header because Google can move them when the form changes.
+
+- **Signature approved**, **Suggestion approved** and **Answer approved** are independent review boxes.
+- **Map label** starts with the suggested short name. You can edit it.
 
 The script may only contact ORCID's public API (`https://pub.orcid.org/`), set by `urlFetchWhitelist` in its manifest (`setup/appsscript.json`). Running `checkFetchLimit` confirms it: ORCID works, any other address is blocked.
 
-Four more columns are filled in by the script; you only read them. They are **P "ORCID name"**, **Q "Name matches"**, **R "ORCID shows"** and **S "Check"** (see *Approving* below). A **Pause** tab holds the tick box that opens and closes the form.
+The script fills in **ORCID name**, **Name matches**, **ORCID shows** and **Check** (see *Approving* below). A **Pause** tab holds the tick box that opens and closes the form.
 
 If you ever need the setup links again:
 1. Open the script project.
@@ -134,6 +153,7 @@ That publishes the changes.
   - Once ORCID sign-in is switched on (see `SIGNIN.md`), **Signed in with ORCID** says Yes for responses that came through sign-in, or why not. It is advice too: a typed row can be approved, and shows on the site as "self-reported ORCID iD".
   - Look at **Do you sign this proposal?** next.
   - **Signers (Yes):** tick **Signature approved** to show the signature. Also tick **Suggestion approved** to put their suggestion on the bubble board.
+  - **Optional answer:** use **Answer approved** to display a consenting signer’s answer under their name. Leave it unticked to approve the signature alone.
   - **Suggest-only (No):** tick only **Suggestion approved**. That puts their suggestion on the board. If they signed in another approved row, they stay a signatory and the suggestion appears under their name; otherwise they're listed under "Suggested a problem without signing". **Signature approved** does nothing on these rows, and their ticked problems are never published. If they left the suggestion blank, Check says "does not sign and suggests no problem: nothing to show".
   - The public list updates within seconds, and the site shows the change the next time someone loads the page.
 - **Merging near-duplicate suggestions:** edit **Map label** so they share one label. For example, give "Episodic future thinking" and "Mental time travel" both the label `Mental Time Travel`.
@@ -146,7 +166,7 @@ That publishes the changes.
   - Tick the box again to reopen.
   - Google's own switch works too: in the form editor, click **Published** (top right), turn off **Accepting responses**, then click **Save**. The tick box follows whichever you used last.
 - **Removal requests:**
-  1. Untick **Signature approved** and **Suggestion approved** on every row with their iD. They leave the site within seconds.
+  1. Untick **Signature approved**, **Suggestion approved** and **Answer approved** on every row with their iD. They leave the site within seconds.
   2. Delete the row in the private spreadsheet.
   3. In the form, open **Responses → Individual**, find the response and click the bin icon. The form keeps its own copy.
   4. Reply to confirm.

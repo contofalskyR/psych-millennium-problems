@@ -270,6 +270,14 @@ ol.requirements, ol.problems { padding-left: 1.75rem; }
 .signatory p { margin: 0 0 0.25rem; }
 .sig-name { font-weight: 700; }
 .sig-orcid a { overflow-wrap: anywhere; }
+.sig-answer summary {
+  width: fit-content; min-height: 44px; padding: 0.55rem 0; cursor: pointer;
+  color: var(--accent); font: 600 0.95rem/1.6 var(--sans);
+}
+.sig-answer p {
+  border-left: 3px solid var(--accent); padding-left: 1rem; margin: 0 0 0.85rem;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
 
 /* ---- Larger screens ---- */
 @media (min-width: 40rem) {
