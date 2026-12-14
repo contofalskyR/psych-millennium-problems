@@ -27,12 +27,12 @@ const utilities = {
 function endpoint({ props = { ORCID_CLIENT_ID: CLIENT, ORCID_CLIENT_SECRET: SECRET, ORCID_REDIRECT_URI: REDIRECT },
   reply = { status: 200, body: { access_token: 'TOKEN-abc', refresh_token: 'REFRESH-def', token_type: 'bearer',
     expires_in: 631138518, scope: '/authenticate', name: 'Josiah Carberry', orcid: CARBERRY } },
-  tab = true } = {}) {
+  tab = true, appendFails = false } = {}) {
   const fetches = [];
   const stored = [];
   const logs = [];
   const cache = new Map();
-  const signinTab = { appendRow: (row) => stored.push(row) };
+  const signinTab = { appendRow: (row) => { if (appendFails) throw new Error('Josiah Q70Y3A'); stored.push(row); } };
   const ctx = vm.createContext({
     Utilities: utilities,
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null }) },
@@ -43,7 +43,12 @@ function endpoint({ props = { ORCID_CLIENT_ID: CLIENT, ORCID_CLIENT_SECRET: SECR
         return { getResponseCode: () => r.status, getContentText: () => (typeof r.body === 'string' ? r.body : JSON.stringify(r.body)) };
       },
     },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => (tab && n === 'Sign-ins' ? signinTab : null) }) },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => {
+        if (tab === 'denied') throw new Error('You do not have permission to call SpreadsheetApp.getActiveSpreadsheet');
+        return { getSheetByName: (n) => (tab && n === 'Sign-ins' ? signinTab : null) };
+      },
+    },
     CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
     ContentService: {
@@ -109,6 +114,8 @@ test('success: returns iD, ORCID\'s name and a one-time code; stores only the co
   assert.equal(orcid, `'${CARBERRY}`);
   assert.equal(name, "'Josiah Carberry");
   assert.equal(used, '');
+  assert.equal(e.stored[0].length, 7, 'Used in row and Used by response are left for the main script');
+  assert.equal(e.stored[0][6], '');
   const ttl = Date.parse(expires.slice(1)) - Date.parse(issued.slice(1));
   assert.equal(ttl, 2 * 60 * 60 * 1000, 'valid for two hours');
   assert.ok(Date.parse(issued.slice(1)) >= before - 1000);
@@ -153,8 +160,21 @@ test('a flood is cut off after 300 sign-ins in an hour', () => {
   assert.equal(e.fetches.length, 300);
 });
 
+test('no reachable Sign-ins tab: "not-configured" before ORCID is contacted, so no real code is spent', () => {
+  for (const tab of [false, 'denied']) {
+    const e = endpoint({ tab });
+    assert.deepEqual(e.post('{"code":"Q70Y3A"}').json, { ok: false, error: 'not-configured' }, String(tab));
+    assert.equal(e.fetches.length, 0, 'ORCID not contacted');
+    assert.ok(!e.logs.join(' ').includes('permission to call'), 'only the error type is logged');
+  }
+  // So at go-live, a made-up code answered "orcid-refused" proves the tab was reached first.
+  const ok = endpoint({ reply: { status: 400, body: { error: 'invalid_grant' } } });
+  assert.deepEqual(ok.post('{"code":"Q70Y3A"}').json, { ok: false, error: 'orcid-refused' });
+  assert.equal(ok.fetches.length, 1);
+});
+
 test('an unexpected failure answers "failed" and logs nothing that came from the request or ORCID', () => {
-  const e = endpoint({ tab: false }); // no Sign-ins tab
+  const e = endpoint({ appendFails: true }); // writing the entry fails
   const r = e.post('{"code":"Q70Y3A"}');
   assert.deepEqual(r.json, { ok: false, error: 'failed' });
   const logged = e.logs.join('\n');

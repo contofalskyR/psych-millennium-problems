@@ -9,10 +9,13 @@ const source = readFileSync(new URL('../setup/google-setup.gs', import.meta.url)
 const gs = vm.createContext({});
 vm.runInContext(`${source}\nthis.MARK = MARK; this.ORCID_API_FOR_TEST = ORCID_API; this.Q = Q; this.SIGN_YES = SIGN_YES; this.SIGN_NO = SIGN_NO; this.COL_SIGNED_IN = COL_SIGNED_IN; this.SIGNIN_CODE_PATTERN = SIGNIN_CODE_PATTERN;`, gs);
 const { orcidId_, orcidChecksumOk_, normName_, recordFacts_, nameMatch_, showsText_, lookupCells_, checkColumn_, MARK,
-  signs_, publicRows_, Q, SIGN_YES, SIGN_NO, signinStatus_, signinNameMatch_, signinEntries_ } = gs;
+  signs_, publicRows_, Q, SIGN_YES, SIGN_NO, signinStatus_, signinNameMatch_, signinEntries_, responseKey_, recordAgeDays_ } = gs;
 
 const CARBERRY = '0000-0002-1825-0097'; // ORCID's public example record
-const record = ({ given = 'Josiah', family = 'Carberry', credit, others = [], emp = 2, edu = 0, works = 6 } = {}) => ({
+// Carberry's public record was created on 2012-11-12 (history.submission-date).
+const CREATED = Date.parse('2012-11-12T12:31:16Z');
+const record = ({ given = 'Josiah', family = 'Carberry', credit, others = [], emp = 2, edu = 0, works = 6, created = CREATED } = {}) => ({
+  history: created === null ? null : { 'creation-method': 'WEBSITE', 'submission-date': { value: created } },
   person: {
     name: {
       'given-names': given ? { value: given } : null,
@@ -60,20 +63,40 @@ test('name match: Yes, Partly or No', () => {
   assert.equal(nameMatch_('Josiah S Carberry', credit), 'Yes', 'published name');
 });
 
-test('what the record shows', () => {
-  assert.equal(showsText_(recordFacts_(record())), 'Yes: 2 employments, 6 works');
-  assert.equal(showsText_(recordFacts_(record({ emp: 0, edu: 1, works: 1 }))), 'Yes: 1 education entry, 1 work');
-  assert.equal(showsText_(recordFacts_(record({ emp: 0, edu: 2, works: 0 }))), 'Yes: 2 education entries');
-  assert.equal(showsText_(recordFacts_(record({ emp: 0, edu: 0, works: 0 }))), 'No');
-  assert.equal(showsText_(recordFacts_({})), 'No', 'an empty answer');
+const AT = Date.parse('2026-12-14T10:00:00Z'); // when the response arrived
+const DAY = 86400000;
+test('what the record shows, with its age counted to the response', () => {
+  const OLD = '; record created 2012-11-12, 14 years before this response';
+  assert.equal(showsText_(recordFacts_(record()), AT), 'Yes: 2 employments, 6 works' + OLD);
+  assert.equal(showsText_(recordFacts_(record({ emp: 0, edu: 1, works: 1 })), AT), 'Yes: 1 education entry, 1 work' + OLD);
+  assert.equal(showsText_(recordFacts_(record({ emp: 0, edu: 2, works: 0 })), AT), 'Yes: 2 education entries' + OLD);
+  assert.equal(showsText_(recordFacts_(record({ emp: 0, edu: 0, works: 0 })), AT), 'No' + OLD);
+  assert.equal(showsText_(recordFacts_(record({ created: AT - 3 * DAY - 5000 })), AT),
+    'Yes: 2 employments, 6 works; record created 2026-12-11, 3 days before this response');
+  assert.equal(showsText_(recordFacts_(record({ created: AT - DAY })), AT).split('; ')[1], 'record created 2026-12-13, 1 day before this response');
+  assert.equal(showsText_(recordFacts_(record({ created: null })), AT), 'Yes: 2 employments, 6 works; record creation date not public');
+  assert.equal(showsText_(recordFacts_({}), AT), 'No; record creation date not public', 'an empty answer');
+  for (const bad of [{ value: 'x' }, { value: -5 }, null, { value: null }]) {
+    assert.equal(recordFacts_({ history: { 'submission-date': bad } }).created, null, JSON.stringify(bad));
+  }
+});
+
+test('record age is read back from "ORCID shows" and counted to the response', () => {
+  const shows = 'Yes: 6 works; record created 2026-12-11, 3 days before this response';
+  assert.equal(recordAgeDays_(shows, AT), 3);
+  assert.equal(recordAgeDays_(shows, new Date(AT + 60 * DAY)), 63, 'from the response time, not today');
+  assert.equal(recordAgeDays_('Yes: 6 works', AT), null, 'filled in before ages were shown');
+  assert.equal(recordAgeDays_('Yes: 6 works; record creation date not public', AT), null);
+  assert.equal(recordAgeDays_(shows, null), null, 'no timestamp');
 });
 
 test('lookup results become the three cells', () => {
-  assert.deepEqual(plain(lookupCells_(200, record(), 'Josiah Carberry')), ['Josiah Carberry', 'Yes', 'Yes: 2 employments, 6 works']);
+  const SHOWS = 'Yes: 2 employments, 6 works; record created 2012-11-12, 14 years before this response';
+  assert.deepEqual(plain(lookupCells_(200, record(), 'Josiah Carberry', AT)), ['Josiah Carberry', 'Yes', SHOWS]);
   assert.deepEqual(plain(lookupCells_(404, null, 'x')), [MARK.missing, '', '']);
   assert.deepEqual(plain(lookupCells_(409, null, 'x')), [MARK.locked, '', '']);
   assert.deepEqual(plain(lookupCells_(503, null, 'x')), [MARK.error, '', '']);
-  assert.deepEqual(plain(lookupCells_(200, record({ given: '', family: '' }), 'x')), [MARK.hidden, 'No', 'Yes: 2 employments, 6 works']);
+  assert.deepEqual(plain(lookupCells_(200, record({ given: '', family: '' }), 'x', AT)), [MARK.hidden, 'No', SHOWS]);
 });
 
 test('Check says OK only when all four conditions hold, and otherwise why', () => {
@@ -232,8 +255,10 @@ test('signed, then No, with the signed row unticked: only the No row is publishe
 // ---------------------------------------------------- ORCID sign-in ---
 
 const T0 = Date.parse('2026-12-14T10:00:00Z');
-const entry = (over = {}) => ({ fingerprint: 'f1', orcid: CARBERRY, name: 'Josiah Carberry', expires: T0 + 7200000, usedRow: 0, sheetRow: 2, ...over });
-const submitted = (over = {}) => ({ fingerprint: 'f1', orcid: CARBERRY, name: 'Josiah Carberry', submittedAt: T0 + 600000, row: 5, ...over });
+const KEY_A = `2026-12-14T10:10:00.000Z ${CARBERRY}`; // the response that used the code
+const KEY_B = `2026-12-14T10:40:00.000Z ${CARBERRY}`; // a later response with the same code
+const entry = (over = {}) => ({ fingerprint: 'f1', orcid: CARBERRY, name: 'Josiah Carberry', expires: T0 + 7200000, usedRow: 0, usedBy: '', sheetRow: 2, ...over });
+const submitted = (over = {}) => ({ fingerprint: 'f1', orcid: CARBERRY, name: 'Josiah Carberry', submittedAt: T0 + 600000, row: 5, responseKey: KEY_A, ...over });
 const status = (row, entries = [entry()]) => signinStatus_(row, entries).status;
 
 test('Signed in with ORCID: Yes only for a known, unexpired, unused code, the same iD and a matching name', () => {
@@ -241,7 +266,8 @@ test('Signed in with ORCID: Yes only for a known, unexpired, unused code, the sa
   assert.equal(status(submitted({ name: 'J. Carberry' })), 'Yes', 'Partly counts');
   assert.equal(status(submitted({ name: 'carberry josiah' })), 'Yes');
   assert.equal(status(submitted({ orcid: `https://orcid.org/${CARBERRY}` })), 'Yes', 'same iD written as a link');
-  assert.equal(status(submitted(), [entry({ usedRow: 5 })]), 'Yes', 'the row that used it, checked again');
+  assert.equal(status(submitted(), [entry({ usedRow: 5, usedBy: KEY_A })]), 'Yes', 'the response that used it, checked again');
+  assert.equal(status(submitted({ row: 4 }), [entry({ usedRow: 5, usedBy: KEY_A })]), 'Yes', 'the same response after a row above was deleted');
 });
 
 test('Signed in with ORCID: says why when it is not Yes', () => {
@@ -249,11 +275,27 @@ test('Signed in with ORCID: says why when it is not Yes', () => {
   assert.equal(status(submitted({ fingerprint: 'made-up' })), 'No: sign-in code unknown or expired');
   assert.equal(status(submitted(), []), 'No: sign-in code unknown or expired', 'entry already deleted');
   assert.equal(status(submitted({ submittedAt: T0 + 7200001 })), 'No: sign-in code expired');
-  assert.equal(status(submitted(), [entry({ usedRow: 3 })]), 'No: sign-in code already used in row 3');
+  assert.equal(status(submitted({ responseKey: KEY_B }), [entry({ usedRow: 3, usedBy: KEY_A })]),
+    'No: sign-in code already used by another response (in row 3 when it was checked)');
   assert.equal(status(submitted({ orcid: '0000-0001-5109-3700' })), 'No: iD changed after sign-in');
   assert.equal(status(submitted({ name: 'Someone Else' })), 'No: name typed differs from the name ORCID returned (Josiah Carberry)');
   assert.equal(status(submitted(), [entry({ name: '' })]), 'No: ORCID did not share a name at sign-in');
   assert.equal(status(submitted(), [entry({ expires: NaN })]), 'No: sign-in code expired', 'unreadable expiry is not trusted');
+});
+
+test('a code can\'t be used twice, even by a later response that lands on the same row number', () => {
+  // Response A (row 5) used the code and was verified. A row above it is
+  // deleted, so A moves to row 4, and the next response, B, lands on row 5.
+  const e = entry({ usedRow: 5, usedBy: KEY_A });
+  assert.equal(status(submitted({ row: 5, responseKey: KEY_B, submittedAt: T0 + 2400000 }), [e]),
+    'No: sign-in code already used by another response (in row 5 when it was checked)');
+  // A different iD at the same time is a different response too.
+  assert.notEqual(responseKey_(new Date(T0), CARBERRY), responseKey_(new Date(T0), '0000-0001-5109-3700'));
+  // The key is the same however the iD was written.
+  assert.equal(responseKey_(new Date(T0), `https://orcid.org/${CARBERRY}`), responseKey_(new Date(T0), CARBERRY));
+  assert.equal(responseKey_(new Date(T0), CARBERRY), `2026-12-14T10:00:00.000Z ${CARBERRY}`);
+  // The first use is recorded: the result carries the key to store.
+  assert.equal(signinStatus_(submitted(), [entry()]).responseKey, KEY_A);
 });
 
 test('the name check uses the existing name test against ORCID\'s single name string', () => {
@@ -266,10 +308,11 @@ test('the name check uses the existing name test against ORCID\'s single name st
 
 test('Sign-ins tab rows are read back as entries (plain text as the endpoint writes it)', () => {
   const [e] = signinEntries_([
-    ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row'],
-    ['abc', CARBERRY, 'Josiah Carberry', '2026-12-14T10:00:00.000Z', '2026-12-14T12:00:00.000Z', ''],
+    ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row', 'Used by response'],
+    ['abc', CARBERRY, 'Josiah Carberry', '2026-12-14T10:00:00.000Z', '2026-12-14T12:00:00.000Z', '', ''],
   ]);
-  assert.deepEqual(plain(e), { fingerprint: 'abc', orcid: CARBERRY, name: 'Josiah Carberry', expires: T0 + 7200000, usedRow: 0, sheetRow: 2 });
+  assert.deepEqual(plain(e), { fingerprint: 'abc', orcid: CARBERRY, name: 'Josiah Carberry', expires: T0 + 7200000, usedRow: 0, usedBy: '', sheetRow: 2 });
+  assert.equal(signinEntries_([[], ['abc', CARBERRY, 'J', '', '', '7', KEY_A]])[0].usedBy, KEY_A);
 });
 
 test('the sign-in code question only accepts what the endpoint issues', () => {
@@ -312,4 +355,32 @@ test('Check warns when a typed row would add to or replace a verified signature'
 test('a typed row with nothing else wrong still says OK: it can be approved as self-reported', () => {
   const r = { orcid: CARBERRY, approved: false, orcidName: 'Josiah Carberry', match: 'Yes', shows: 'Yes: 6 works', signs: true, verified: false };
   assert.deepEqual(plain(checkColumn_([r])), ['OK']);
+});
+
+test('Check flags ORCID records created under 30 days before the response (advice only)', () => {
+  const ok = { orcid: CARBERRY, approved: false, orcidName: 'Josiah Carberry', match: 'Yes', signs: true, submittedAt: new Date(AT) };
+  const shows = (days) => `Yes: 6 works; record created ${new Date(AT - days * DAY).toISOString().slice(0, 10)}, x days before this response`;
+  const check = (over) => plain(checkColumn_([{ ...ok, ...over }]))[0];
+  assert.equal(check({ shows: shows(0) }), 'ORCID record created only 0 days before this response');
+  assert.equal(check({ shows: shows(1) }), 'ORCID record created only 1 day before this response');
+  assert.equal(check({ shows: shows(29) }), 'ORCID record created only 29 days before this response');
+  assert.equal(check({ shows: shows(30) }), 'OK');
+  assert.equal(check({ shows: 'Yes: 6 works; record creation date not public' }), 'OK', 'unknown age is not flagged');
+  assert.equal(check({ shows: 'Yes: 6 works' }), 'OK', 'looked up before ages were shown');
+  assert.equal(check({ shows: shows(3).replace('Yes: 6 works', 'No') }),
+    'ORCID record shows no affiliation or work; ORCID record created only 3 days before this response');
+  // Signing in proves ownership of the iD, not that the record is old: still flagged.
+  assert.equal(check({ shows: shows(3), verified: true }), 'ORCID record created only 3 days before this response');
+});
+
+test('response editing is switched back off by the hourly check', () => {
+  assert.match(source, /function checkPending\(\) \{\n  tryIt_\(\(\) => keepResponseEditsOff_\(/);
+  const calls = [];
+  const form = (on) => ({ canEditResponse: () => on, setAllowResponseEdits: (v) => calls.push(v) });
+  const ctx = vm.createContext({ console: { warn: () => {} } });
+  vm.runInContext(source, ctx);
+  ctx.keepResponseEditsOff_(form(false));
+  assert.deepEqual(calls, [], 'already off: nothing to do');
+  ctx.keepResponseEditsOff_(form(true));
+  assert.deepEqual(calls, [false]);
 });

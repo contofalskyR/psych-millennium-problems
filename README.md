@@ -118,10 +118,11 @@ That publishes the changes.
 
 - **New signatures:** Google Forms emails you each time someone submits (turned on in the form under **Responses → ⋮ → Get email notifications for new responses**; the setup script can't switch this on). The form tells signers their name will appear "after a short review, usually within a day", so try to approve within a day.
 - **Approving:** open the private spreadsheet.
-  - Look at **Check** first. It says **OK** only when all four hold:
+  - Look at **Check** first. It says **OK** only when all five hold:
     - the iD passes ORCID's checksum;
     - the name typed matches the name on the iD's public ORCID record (ignoring case, accents and punctuation);
     - the record shows an employment, an education entry or a work;
+    - the record was not created in the 30 days before the response (once `addSignIn` has run; **ORCID shows** gives the creation date);
     - the iD is not already approved in another row.
   - Otherwise **Check** says why, and the whole row is shaded red.
   - The script fills in **ORCID name**, **Name matches** and **ORCID shows** from ORCID's public record a few seconds after each response arrives. If ORCID can't be reached, it tries again every hour.

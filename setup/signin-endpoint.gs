@@ -38,7 +38,8 @@
 
 const ORCID_TOKEN_URL = 'https://orcid.org/oauth/token';
 const SIGNIN_TAB = 'Sign-ins';
-const SIGNIN_HEADERS = ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row'];
+// The same headers as in google-setup.gs. The main script fills in the last two when a response uses the code.
+const SIGNIN_HEADERS = ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row', 'Used by response'];
 const SIGNIN_TTL_MS = 2 * 60 * 60 * 1000; // a sign-in code works for 2 hours
 const MAX_BODY = 2000;                     // characters; a real request is under 100
 const MAX_SIGNINS_PER_HOUR = 300;          // all signers together; protects the daily quotas
@@ -73,6 +74,18 @@ function handleSignin_(body) {
   const redirect = p.getProperty('ORCID_REDIRECT_URI');
   if (!clientId || !secret || !redirect) return { ok: false, error: 'not-configured' };
 
+  // Reach the Sign-ins tab BEFORE spending the signer's ORCID code, so a
+  // permission or setup problem never uses one up. It also makes the go-live
+  // test meaningful: a made-up code answered "orcid-refused" (not
+  // "not-configured") proves this project can reach its spreadsheet.
+  let tab = null;
+  try {
+    tab = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SIGNIN_TAB);
+  } catch (err) {
+    console.error('Sign-ins tab not reachable: ' + (err && err.name));
+  }
+  if (!tab) return { ok: false, error: 'not-configured' };
+
   const res = UrlFetchApp.fetch(ORCID_TOKEN_URL, {
     method: 'post',
     headers: { Accept: 'application/json' },
@@ -89,7 +102,7 @@ function handleSignin_(body) {
 
   const signinCode = newSigninCode_();
   const now = Date.now();
-  storeSignin_(SpreadsheetApp.getActiveSpreadsheet(), {
+  storeSignin_(tab, {
     fingerprint: signinFingerprint_(signinCode), orcid: facts.orcid, name: facts.name,
     issued: new Date(now).toISOString(), expires: new Date(now + SIGNIN_TTL_MS).toISOString(),
   });
@@ -151,11 +164,9 @@ function asText_(v) {
 
 // ------------------------------------------------------------- storage ---
 
-/** Adds one entry. The tab is created by the main script's addSignIn(); refuses to run without it. */
-function storeSignin_(ss, entry) {
-  const tab = ss.getSheetByName(SIGNIN_TAB);
-  if (!tab) throw new Error('No Sign-ins tab');
-  tab.appendRow([entry.fingerprint, entry.orcid, entry.name, entry.issued, entry.expires, ''].map(asText_));
+/** Adds one entry to the Sign-ins tab (created by the main script's addSignIn()). */
+function storeSignin_(tab, entry) {
+  tab.appendRow([entry.fingerprint, entry.orcid, entry.name, entry.issued, entry.expires, '', ''].map(asText_));
 }
 
 /** A shared counter for the current hour, so a flood can't use up the day's quotas. */

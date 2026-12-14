@@ -99,13 +99,17 @@ const NOTE_SIGNED_IN = 'Yes only if this response came through ORCID sign-in: it
   + 'not used before, the iD was not changed, and the name typed matches the name ORCID returned (Yes or Partly). '
   + 'Otherwise it says why. Advice only: a "No" row can still be approved, and shows on the site as self-reported.';
 const SIGNIN_TAB = 'Sign-ins'; // written by the separate sign-in endpoint (setup/signin-endpoint.gs)
-const SIGNIN_HEADERS = ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row'];
+// "Used in row" is a note for you; rows shift when one above is deleted. "Used by response" (the form
+// Timestamp and iD) is what decides whether a code was already used.
+const SIGNIN_HEADERS = ['Code fingerprint', 'ORCID iD', 'Name from ORCID', 'Issued', 'Expires', 'Used in row', 'Used by response'];
+const RECORD_NEW_DAYS = 30; // Check flags ORCID records created fewer days than this before the response
 const CHECK_NOTES = [
   'Filled in by the script from the public ORCID record of the iD typed in the form.',
   'Yes, Partly or No: the name typed in the form against the ORCID record, ignoring case, accents and punctuation.',
-  'Whether the public ORCID record lists any employment, education or work. Brand-new empty records are a common sign of fake sign-ups.',
-  'OK only if the iD passes its checksum, the name matches, the record shows an affiliation or a work, and the iD is not '
-    + 'already approved in another row. Otherwise it says why, and the row is shaded red. For a second entry from the same '
+  'Whether the public ORCID record lists any employment, education or work, and when the record was created, counted '
+    + 'to this response. Brand-new or empty records are a common sign of fake sign-ups.',
+  'OK only if the iD passes its checksum, the name matches, the record shows an affiliation or a work, the record was '
+    + 'not created in the 30 days before the response, and the iD is not already approved in another row. Otherwise it says why, and the row is shaded red. For a second entry from the same '
     + 'person it says what approving it would do: keep the signature and add the suggestion, or replace an earlier signature. '
     + 'This is advice only: nothing is ever approved automatically.',
 ];
@@ -273,11 +277,12 @@ function refreshWording() {
   });
   const sheet = responsesSheet_();
   const head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
-  [[COL_SIG, NOTE_SIG], [COL_SUG, NOTE_SUG], [COL_LABEL, NOTE_LABEL], [COL_CHECK, CHECK_NOTES[CHECK_COLUMNS.indexOf(COL_CHECK)]]].forEach(([title, note]) => {
+  [[COL_SIG, NOTE_SIG], [COL_SUG, NOTE_SUG], [COL_LABEL, NOTE_LABEL], [COL_CHECK, CHECK_NOTES[CHECK_COLUMNS.indexOf(COL_CHECK)]],
+    [COL_SHOWS, CHECK_NOTES[CHECK_COLUMNS.indexOf(COL_SHOWS)]], [COL_SIGNED_IN, NOTE_SIGNED_IN]].forEach(([title, note]) => {
     const i = head.indexOf(title);
     if (i >= 0) { sheet.getRange(1, i + 1).setNote(note); changed++; }
   });
-  console.log('Updated ' + changed + ' places (expected 12: confirmation message, description, consent, four help texts, '
+  console.log('Updated ' + changed + ' places (expected 12, or 15 after addSignIn: confirmation message, description, consent, four help texts, '
     + 'the suggestion heading, four sheet notes).');
   console.log('Form editor: ' + form.getEditUrl());
 }
@@ -336,11 +341,10 @@ function addSignIn() {
     console.log('Added the question "' + Q.signinCode + '".');
   }
   const ss = SpreadsheetApp.openById(p.getProperty('PRIVATE_ID'));
-  if (!ss.getSheetByName(SIGNIN_TAB)) {
-    const tab = ss.insertSheet(SIGNIN_TAB);
-    tab.getRange(1, 1, 1, SIGNIN_HEADERS.length).setValues([SIGNIN_HEADERS]).setFontWeight('bold');
-    tab.setFrozenRows(1);
-  }
+  const signins = ss.getSheetByName(SIGNIN_TAB) || ss.insertSheet(SIGNIN_TAB);
+  signins.getRange(1, 1, 1, SIGNIN_HEADERS.length).setValues([SIGNIN_HEADERS]).setFontWeight('bold');
+  signins.setFrozenRows(1);
+  keepResponseEditsOff_(form);
   const sheet = responsesSheet_();
   let head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => String(h).trim());
   for (let i = 0; i < 10 && head.indexOf(Q.signinCode) < 0; i++) {
@@ -359,6 +363,13 @@ function addSignIn() {
     if (String(row[c.orcid]).trim() && String(row[c.signedIn]).trim() === '') unmarked.push(i + 2);
   });
   markSignins_(sheet, c, unmarked);
+  // Look every record up again, so "ORCID shows" gains each record's creation date.
+  if (c.check >= 0) {
+    const all = [];
+    values.slice(1).forEach((row, i) => { if (String(row[c.orcid]).trim()) all.push(i + 2); });
+    lookUpRows_(sheet, c, all.slice(0, LOOKUPS_PER_RUN));
+  }
+  refreshWording(); // the updated notes on "ORCID shows" and "Check"
   syncPublic();
   refreshChecks();
   console.log('Pre-fill details for content/site.json (FORM_PREFILL): ' + JSON.stringify(prefillDetails_(form)));
@@ -403,19 +414,35 @@ function markSignins_(sheet, c, rowNumbers) {
     rowNumbers.forEach((n) => {
       const row = sheet.getRange(n, 1, 1, width).getValues()[0];
       const code = c.signinCode < 0 ? '' : String(row[c.signinCode]).trim().toLowerCase();
-      const submitted = c.timestamp >= 0 && row[c.timestamp] instanceof Date ? row[c.timestamp].getTime() : Date.now();
+      const stamped = c.timestamp >= 0 && row[c.timestamp] instanceof Date && !isNaN(row[c.timestamp].getTime());
+      const submitted = stamped ? row[c.timestamp].getTime() : Date.now();
       const result = signinStatus_({
         fingerprint: code ? signinFingerprint_(code) : '',
         orcid: row[c.orcid], name: row[c.name], submittedAt: submitted, row: n,
+        // Without a form Timestamp the response can't be recognised again, so give it a key nothing else matches.
+        responseKey: stamped ? responseKey_(row[c.timestamp], row[c.orcid]) : 'unstamped row ' + n + ' at ' + new Date().toISOString(),
       }, entries);
       sheet.getRange(n, c.signedIn + 1).setValue(asText_(result.status));
-      if (result.entry && !result.entry.usedRow && tab) {
-        result.entry.usedRow = n; // used up, whatever the outcome
-        tab.getRange(result.entry.sheetRow, 6).setValue(asText_(String(n)));
+      if (result.entry && !result.entry.usedBy && tab) {
+        result.entry.usedBy = result.responseKey; // used up, whatever the outcome
+        tab.getRange(result.entry.sheetRow, 6, 1, 2).setValues([[asText_(String(n)), asText_(result.responseKey)]]);
       }
     });
   } finally {
     lock.releaseLock();
+  }
+}
+
+/**
+ * "Signed in with ORCID" is decided once, when a response arrives. If signers
+ * could edit their response afterwards, they could change the iD or name
+ * under a Yes. setUp switched editing off; this switches it off again,
+ * every hour, should it ever be turned on in the form's settings.
+ */
+function keepResponseEditsOff_(form) {
+  if (form.canEditResponse()) {
+    form.setAllowResponseEdits(false);
+    console.warn('Response editing was on in the form; switched it off (see SIGNIN.md).');
   }
 }
 
@@ -443,31 +470,43 @@ function signinEntries_(values) {
     orcid: String(row[1]).trim(),
     name: String(row[2]).trim(),
     expires: Date.parse(String(row[4] instanceof Date ? row[4].toISOString() : row[4])),
-    usedRow: Number(String(row[5]).trim()) || 0,
+    usedRow: Number(String(row[5]).trim()) || 0, // a note only
+    usedBy: String(row[6] == null ? '' : row[6]).trim(),
     sheetRow: i + 2,
   }));
 }
 
 /**
  * One submitted row against the Sign-ins entries -> { status, entry }.
- * row: { fingerprint ('' if no code), orcid, name, submittedAt (ms), row }.
- * "Yes" needs a known, unexpired, unused code, the same iD, and a name that
- * matches ORCID's (Yes or Partly). Otherwise the status says why.
+ * row: { fingerprint ('' if no code), orcid, name, submittedAt (ms), row, responseKey }.
+ * "Yes" needs a known, unexpired code not used by any other response, the
+ * same iD, and a name that matches ORCID's (Yes or Partly). Otherwise the
+ * status says why. A code is tied to the response that first used it by
+ * that response's form Timestamp and iD, never by its row number, which
+ * changes when a row above it is deleted.
  */
 function signinStatus_(row, entries) {
-  if (!row.fingerprint) return { status: 'No: iD typed, not signed in', entry: null };
+  const out = (status, entry) => ({ status: status, entry: entry, responseKey: row.responseKey });
+  if (!row.fingerprint) return out('No: iD typed, not signed in', null);
   const entry = entries.find((e) => e.fingerprint === row.fingerprint);
-  if (!entry) return { status: 'No: sign-in code unknown or expired', entry: null };
-  if (!(entry.expires >= row.submittedAt)) return { status: 'No: sign-in code expired', entry: entry };
-  if (entry.usedRow && entry.usedRow !== row.row) {
-    return { status: 'No: sign-in code already used in row ' + entry.usedRow, entry: entry };
+  if (!entry) return out('No: sign-in code unknown or expired', null);
+  if (!(entry.expires >= row.submittedAt)) return out('No: sign-in code expired', entry);
+  if (entry.usedBy && entry.usedBy !== row.responseKey) {
+    return out('No: sign-in code already used by another response'
+      + (entry.usedRow ? ' (in row ' + entry.usedRow + ' when it was checked)' : ''), entry);
   }
-  if (orcidId_(row.orcid) !== entry.orcid) return { status: 'No: iD changed after sign-in', entry: entry };
-  if (!entry.name) return { status: 'No: ORCID did not share a name at sign-in', entry: entry };
+  if (orcidId_(row.orcid) !== entry.orcid) return out('No: iD changed after sign-in', entry);
+  if (!entry.name) return out('No: ORCID did not share a name at sign-in', entry);
   if (signinNameMatch_(row.name, entry.name) === 'No') {
-    return { status: 'No: name typed differs from the name ORCID returned (' + entry.name + ')', entry: entry };
+    return out('No: name typed differs from the name ORCID returned (' + entry.name + ')', entry);
   }
-  return { status: 'Yes', entry: entry };
+  return out('Yes', entry);
+}
+
+/** What identifies one form response for good: its Timestamp (to the millisecond) and its iD. */
+function responseKey_(timestamp, orcid) {
+  const id = orcidId_(orcid) || String(orcid == null ? '' : orcid).trim();
+  return new Date(timestamp).toISOString() + ' ' + id;
 }
 
 /** The name typed against the single name string ORCID returns at sign-in, by the existing test. */
@@ -528,6 +567,7 @@ function checkFetchLimit() {
 
 /** Hourly: looks up rows not looked up yet, or where ORCID could not be reached. */
 function checkPending() {
+  tryIt_(() => keepResponseEditsOff_(FormApp.openById(PropertiesService.getScriptProperties().getProperty('FORM_ID'))));
   const sheet = responsesSheet_();
   const values = sheet.getDataRange().getValues();
   const c = columns_(values[0]);
@@ -567,6 +607,7 @@ function refreshChecks() {
         signs, suggests: String(row[c.shortName]).trim() !== '',
         backed: String(row[c.backed]).split(',').filter((x) => x.trim() !== '').length,
         verified: c.signedIn >= 0 && String(row[c.signedIn]).trim() === 'Yes',
+        submittedAt: c.timestamp >= 0 ? row[c.timestamp] : null,
       };
     }));
     sheet.getRange(2, c.check + 1, checks.length, 1).setValues(checks.map((v) => [v]));
@@ -630,7 +671,8 @@ function lookUpRows_(sheet, c, rowNumbers) {
       let json = null;
       if (code === 200) { try { json = JSON.parse(responses[j].getContentText()); } catch (e) { json = null; } }
       const typed = rows[t.k][c.name];
-      write_(sheet, c, rowNumbers[t.k], lookupCells_(code, json, typed));
+      const stamp = c.timestamp >= 0 && rows[t.k][c.timestamp] instanceof Date ? rows[t.k][c.timestamp].getTime() : Date.now();
+      write_(sheet, c, rowNumbers[t.k], lookupCells_(code, json, typed, stamp));
     });
   }
 }
@@ -688,7 +730,15 @@ function recordFacts_(json) {
     employments: count('employments', 'affiliation-group'),
     educations: count('educations', 'affiliation-group'),
     works: count('works', 'group'),
+    // When the record was created (ms), from its public history; null if not shown.
+    created: recordCreated_(json),
   };
+}
+
+function recordCreated_(json) {
+  const h = (json && json.history) || {};
+  const v = h['submission-date'] && Number(h['submission-date'].value);
+  return v && isFinite(v) && v > 0 ? v : null;
 }
 
 /** 'Yes', 'Partly' or 'No': the typed name against the record. */
@@ -709,29 +759,50 @@ function nameMatch_(typed, facts) {
   return hasFamily && hasGiven ? 'Partly' : 'No';
 }
 
-/** "Yes: 2 employments, 6 works" or "No". */
-function showsText_(facts) {
+/**
+ * "Yes: 2 employments, 6 works; record created 2012-11-12, 14 years before
+ * this response" or "No; record created …". The age is counted to the
+ * response, so it does not change as time passes.
+ */
+function showsText_(facts, submittedAt) {
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
   const parts = [];
   if (facts.employments) parts.push(plural(facts.employments, 'employment'));
   if (facts.educations) parts.push(plural(facts.educations, 'education entry').replace('entrys', 'entries'));
   if (facts.works) parts.push(plural(facts.works, 'work'));
-  return parts.length ? 'Yes: ' + parts.join(', ') : 'No';
+  const shows = parts.length ? 'Yes: ' + parts.join(', ') : 'No';
+  if (!facts.created) return shows + '; record creation date not public';
+  const days = ageDays_(facts.created, submittedAt);
+  const age = days < 365 ? plural(days, 'day') : plural(Math.floor(days / 365.25), 'year');
+  return shows + '; record created ' + new Date(facts.created).toISOString().slice(0, 10) + ', ' + age + ' before this response';
+}
+
+function ageDays_(created, at) {
+  return Math.max(0, Math.floor((Number(at) - Number(created)) / 86400000));
+}
+
+/** Days from record creation to the response, read back from "ORCID shows"; null if unknown. */
+function recordAgeDays_(showsText, submittedAt) {
+  const m = String(showsText == null ? '' : showsText).match(/record created (\d{4}-\d{2}-\d{2})/);
+  const t = submittedAt && typeof submittedAt.getTime === 'function' ? submittedAt.getTime()
+    : (typeof submittedAt === 'number' ? submittedAt : NaN); // a blank cell is not "now" or 1970
+  if (!m || !isFinite(t)) return null;
+  return ageDays_(Date.parse(m[1] + 'T00:00:00Z'), t);
 }
 
 /** The three cells [ORCID name, Name matches, ORCID shows] for one lookup. */
-function lookupCells_(httpCode, json, typedName) {
+function lookupCells_(httpCode, json, typedName, submittedAt) {
   if (httpCode === 404 || httpCode === 410) return [MARK.missing, '', ''];
   if (httpCode === 409) return [MARK.locked, '', ''];
   if (httpCode !== 200 || !json) return [MARK.error, '', ''];
   const facts = recordFacts_(json);
-  if (!facts.given && !facts.family && !facts.credit) return [MARK.hidden, 'No', showsText_(facts)];
-  return [facts.display, nameMatch_(typedName, facts), showsText_(facts)];
+  if (!facts.given && !facts.family && !facts.credit) return [MARK.hidden, 'No', showsText_(facts, submittedAt)];
+  return [facts.display, nameMatch_(typedName, facts), showsText_(facts, submittedAt)];
 }
 
 /**
  * The Check column for all rows: "OK" or the reasons it is not.
- * rows: [{ orcid, approved, orcidName, match, shows, signs, suggests, backed }] in
+ * rows: [{ orcid, approved, orcidName, match, shows, signs, suggests, backed, verified, submittedAt }] in
  * sheet order. `approved` means Signature approved on a row that signs and
  * Suggestion approved on a row that doesn't; `signs` is false only for an
  * explicit No; `backed` is the number of problems the row ticks.
@@ -767,6 +838,10 @@ function checkColumn_(rows) {
       else if (r.match === 'Partly') why.push('name only partly matches ORCID');
       else if (r.match !== 'Yes') why.push('name does not match ORCID');
       if (!String(r.shows).startsWith('Yes')) why.push('ORCID record shows no affiliation or work');
+      const age = recordAgeDays_(r.shows, r.submittedAt);
+      if (age !== null && age < RECORD_NEW_DAYS) {
+        why.push('ORCID record created only ' + age + (age === 1 ? ' day' : ' days') + ' before this response');
+      }
     }
     if (r.signs === false && !r.suggests) why.push('does not sign and suggests no problem: nothing to show');
     // Another approved row with the same iD: say what approving this one does.
