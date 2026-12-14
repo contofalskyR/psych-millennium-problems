@@ -101,7 +101,15 @@ export function showFatal(message) {
   if (main) main.append(el('p', { class: 'status error', role: 'alert' }, message));
 }
 
-/** Fills every [data-share="proposal"|"response"] row. The address shared is the page's canonical one. */
+/**
+ * Every [data-share="proposal"|"response"] becomes a "Share" button that
+ * opens a short panel of options: Copy link, then plain links to each
+ * network (and, on phones, the device's own share sheet first). The panel
+ * closes with its X, Escape, a click outside, or tabbing out of it.
+ */
+let shareCount = 0;
+const openPanels = new Set();
+
 function setUpShare(content) {
   const t = content.share;
   const canonical = document.querySelector('link[rel="canonical"]');
@@ -109,13 +117,22 @@ function setUpShare(content) {
   const url = canonical.href;
   document.querySelectorAll('[data-share]').forEach((box) => {
     const text = box.dataset.share === 'response' ? t.responseText : t.proposalText;
-    const status = el('span', { class: 'share-status', role: 'status' });
-    const items = shareLinks({ url, text, subject: t.emailSubject }).map((l) => el('li', {},
-      el('a', {
-        href: l.href, class: `share-link share-${l.key}`, rel: 'noopener noreferrer',
-        target: l.key === 'email' ? null : '_blank',
-      }, l.label, l.key === 'email' ? null : el('span', { class: 'visually-hidden' }, ` ${t.newTab}`))));
-    const copy = el('button', { type: 'button', class: 'share-link share-copy' }, t.copy);
+    const n = ++shareCount;
+    const toggle = el('button', {
+      type: 'button', class: 'share-toggle', 'aria-expanded': 'false', 'aria-controls': `share-panel-${n}`,
+    }, t.button);
+    const status = el('p', { class: 'share-status', role: 'status' });
+    const close = el('button', { type: 'button', class: 'share-close', 'aria-label': t.close }, '×');
+
+    const items = [];
+    if (offerDeviceShare(navigator, window.matchMedia)) {
+      const device = el('button', { type: 'button', class: 'share-item share-device' }, t.device);
+      device.addEventListener('click', () => {
+        navigator.share({ title: document.title, text, url }).catch(() => {}); // cancelled: nothing to do
+      });
+      items.push(device);
+    }
+    const copy = el('button', { type: 'button', class: 'share-item share-copy' }, t.copy);
     copy.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(url);
@@ -124,17 +141,55 @@ function setUpShare(content) {
         status.replaceChildren(`${t.copyFailed} `, el('span', { class: 'share-url' }, url));
       }
     });
-    items.push(el('li', {}, copy));
-    if (offerDeviceShare(navigator, window.matchMedia)) {
-      const device = el('button', { type: 'button', class: 'share-link share-device' }, t.device);
-      device.addEventListener('click', () => {
-        navigator.share({ title: document.title, text, url }).catch(() => {}); // cancelled: nothing to do
-      });
-      items.unshift(el('li', {}, device));
+    items.push(copy);
+    for (const l of shareLinks({ url, text, title: document.title, subject: t.emailSubject })) {
+      const mail = l.key === 'email';
+      const a = el('a', {
+        href: l.href, class: `share-item share-${l.key}`, rel: 'noopener noreferrer', target: mail ? null : '_blank',
+      }, l.label, mail ? null : el('span', { class: 'visually-hidden' }, ` ${t.newTab}`));
+      a.addEventListener('click', () => hide(false));
+      items.push(a);
     }
-    // The label sits in the same row as the links; screen readers get it once, as the list's name.
-    items.unshift(el('li', { class: 'share-label', 'aria-hidden': 'true' }, t.label));
-    box.replaceChildren(el('ul', { class: 'share-list', role: 'list', 'aria-label': t.label.replace(/:$/, '') }, items), status);
+
+    const panel = el('div', { class: 'share-panel', id: `share-panel-${n}`, role: 'group', 'aria-labelledby': `share-title-${n}`, hidden: true },
+      el('div', { class: 'share-head' }, el('p', { class: 'share-title', id: `share-title-${n}` }, t.panelTitle), close),
+      el('ul', { class: 'share-list', role: 'list' }, items.map((x) => el('li', {}, x))),
+      status);
+
+    function show() {
+      openPanels.forEach((other) => other(false)); // one panel at a time
+      panel.classList.remove('share-panel-up');
+      panel.hidden = false;
+      // Near the bottom of the page, open upwards if there is more room above.
+      const room = toggle.getBoundingClientRect();
+      const below = window.innerHeight - room.bottom;
+      if (panel.offsetHeight + 16 > below && room.top > below) panel.classList.add('share-panel-up');
+      toggle.setAttribute('aria-expanded', 'true');
+      status.textContent = '';
+      openPanels.add(hide);
+      items[0].focus();
+    }
+    function hide(returnFocus) {
+      if (panel.hidden) return;
+      panel.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      openPanels.delete(hide);
+      if (returnFocus) toggle.focus();
+    }
+    toggle.addEventListener('click', () => (panel.hidden ? show() : hide(true)));
+    close.addEventListener('click', () => hide(true));
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); hide(true); return; }
+      if (panel.hidden || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      const i = items.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    });
+    box.addEventListener('focusout', (e) => { if (e.relatedTarget && !box.contains(e.relatedTarget)) hide(false); });
+    document.addEventListener('pointerdown', (e) => { if (!box.contains(e.target)) hide(false); });
+
+    box.replaceChildren(toggle, panel);
     box.hidden = false;
   });
 }

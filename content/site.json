@@ -195,14 +195,16 @@
     "typeInstead": "Type my iD instead"
   },
   "share": {
-    "label": "Share:",
+    "button": "Share",
+    "panelTitle": "Share this page",
+    "close": "Close share options",
     "proposalText": "What are psychology's Millennium Problems? A proposed list of eleven, open for signatures and suggestions:",
     "responseText": "Who has signed, and which problems they back:",
     "emailSubject": "Suggesting Millennium-Problems for Psychology",
     "copy": "Copy link",
     "copied": "Link copied.",
     "copyFailed": "Couldn’t copy automatically. The link is:",
-    "device": "Share…",
+    "device": "Share via other apps…",
     "newTab": "(opens in a new tab)"
   }
 }
